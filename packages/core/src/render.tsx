@@ -6,6 +6,9 @@
 // - `noScripts`: no hydration data or streaming scripts;
 // - `stylesOnly(manifest)`: stylesheets, but no modulepreload of the client
 //   entry's imports;
+// - `withShellCss(manifest)` (every page): the entry also carries the CSS of
+//   the modules it imports dynamically, since the app tree (Root, App, the
+//   site's styles) is usually one of them;
 // - `<ClientScripts>` in the document renders nothing.
 // Such pages are always sent as one settled document: streamed content
 // needs a script to swap it in.
@@ -65,14 +68,15 @@ export interface RenderOptions {
  */
 export function createRender(options: RenderOptions): Render {
   const hydrates = hydrateTest(options.hydrate ?? ['/admin']);
-  const staticManifest = stylesOnly(options.manifest);
+  const fullManifest = withShellCss(options.manifest);
+  const staticManifest = stylesOnly(fullManifest);
   return (request, context = {} as StartServerRenderContext) => {
     const hydrate = hydrates(new URL(request.url).pathname);
     const nonce = typeof context.nonce === 'string' ? context.nonce : context.nonce?.script || undefined;
     const key = getRequestEvent()?.request ?? request;
     setRenderedPage(key, nonce ? { hydrate, nonce } : { hydrate });
     const stream = renderToStream(() => (hydrate ? options.app() : <NoHydration>{options.app()}</NoHydration>), {
-      manifest: hydrate ? options.manifest : staticManifest,
+      manifest: hydrate ? fullManifest : staticManifest,
       nonce: context.nonce ?? undefined,
       signal: request.signal,
       noScripts: !hydrate,
@@ -111,6 +115,8 @@ export function hydrateTest(option: HydrateOption): (pathname: string) => boolea
 }
 
 type ManifestRecord = ViteManifest[string];
+/** A record as Vite writes it: the plugin's type leaves out `dynamicImports`. */
+type BuildRecord = ManifestRecord & { dynamicImports?: string[] };
 
 /**
  * A copy of `manifest` that resolves to CSS only. Solid's renderer links
@@ -137,6 +143,28 @@ export function stylesOnly(manifest: RenderManifest): RenderManifest {
     out[key] = isRecord(value) ? { file: value.file, isEntry: value.isEntry, css: closureCss(manifest, key) } : value;
   }
   return out as ViteManifest;
+}
+
+/**
+ * A copy of a build `manifest` whose client entry also lists the CSS of the
+ * modules it imports dynamically (and of their static imports). Solid links
+ * the entry's CSS on every page, and a lazy() module's CSS when it renders,
+ * but an entry-client usually loads the app tree itself with `import()`
+ * (`import('./Root.tsx')`, so a page with islands needn't download it), and
+ * the server renders that tree without lazy(), so its stylesheets (the
+ * site's global CSS, imported by App) were never linked in a build. Lazy
+ * routes stay as they are: Solid links their CSS when they render. The dev
+ * resolver already answers with every stylesheet a page uses.
+ */
+export function withShellCss(manifest: RenderManifest): RenderManifest {
+  if (isResolver(manifest)) return manifest;
+  // The plugin names the entry the document boots; older manifests only mark it.
+  const key = manifest._entry ?? Object.keys(manifest).find((k) => isRecord(manifest[k]) && manifest[k].isEntry);
+  const entry = key === undefined ? undefined : (manifest[key] as BuildRecord | undefined);
+  if (key === undefined || !isRecord(entry) || !entry.dynamicImports?.length) return manifest;
+  const css = new Set(entry.css ?? []);
+  for (const child of entry.dynamicImports) for (const file of closureCss(manifest, child)) css.add(file);
+  return { ...manifest, [key]: { ...entry, css: [...css] } } as ViteManifest;
 }
 
 /** The CSS files of `key` and everything it imports, in import order, once each. */

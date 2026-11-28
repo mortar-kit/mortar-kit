@@ -5585,6 +5585,24 @@
       "examples": []
     },
     {
+      "name": "withShellCss",
+      "module": "@mortar-kit/core/render",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "A copy of a build `manifest` whose client entry also lists the CSS of the\nmodules it imports dynamically (and of their static imports). Solid links\nthe entry's CSS on every page, and a lazy() module's CSS when it renders,\nbut an entry-client usually loads the app tree itself with `import()`\n(`import('./Root.tsx')`, so a page with islands needn't download it), and\nthe server renders that tree without lazy(), so its stylesheets (the\nsite's global CSS, imported by App) were never linked in a build. Lazy\nroutes stay as they are: Solid links their CSS when they render. The dev\nresolver already answers with every stylesheet a page uses.",
+      "signature": "function withShellCss(manifest: RenderManifest): RenderManifest",
+      "params": [
+        {
+          "name": "manifest",
+          "type": "RenderManifest",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "RenderManifest",
+      "examples": []
+    },
+    {
       "name": "ContentServerOptions",
       "module": "@mortar-kit/core/server",
       "deprecated": false,
