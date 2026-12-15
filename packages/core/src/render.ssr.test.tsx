@@ -7,7 +7,7 @@ import { provideRequestEvent } from '@solidjs/web/storage';
 import { describe, expect, it } from 'vitest';
 
 import { ClientScripts, useRenderedPage } from './ClientScripts.tsx';
-import { createRender, hydrateTest, stylesOnly } from './render.tsx';
+import { createRender, hydrateTest, stylesOnly, withShellCss } from './render.tsx';
 
 const manifest = {
   _base: '/',
@@ -16,6 +16,17 @@ const manifest = {
   '_shared.js': { file: 'assets/shared.js', imports: ['_bricks.js'] },
   'src/routes/admin.tsx': { file: 'assets/admin.js', isDynamicEntry: true, css: ['assets/admin.css'], imports: ['_shared.js'] },
 } as unknown as ViteManifest; // the plugin's type rejects its own _base key
+
+// An entry-client that loads the app tree with import(), as Mortar's sites
+// do: the site's global CSS lives in the Root chunk, not in the entry.
+const lazyRootManifest = {
+  _base: '/',
+  'src/entry-client.tsx': { file: 'assets/entry.js', isEntry: true, dynamicImports: ['src/Root.tsx', 'src/islands.ts'] },
+  'src/Root.tsx': { file: 'assets/Root.js', isDynamicEntry: true, css: ['assets/Root.css'], imports: ['_bricks.js'], dynamicImports: ['src/routes/admin.tsx'] },
+  'src/islands.ts': { file: 'assets/islands.js', isDynamicEntry: true, imports: ['_bricks.js'] },
+  '_bricks.js': { file: 'assets/bricks.js', css: ['assets/bricks.css'] },
+  'src/routes/admin.tsx': { file: 'assets/admin.js', isDynamicEntry: true, css: ['assets/admin.css'] },
+} as unknown as ViteManifest;
 
 function Page() {
   return (
@@ -83,6 +94,16 @@ describe('stylesOnly', () => {
   });
 });
 
+describe('withShellCss', () => {
+  it("adds the CSS of the entry's dynamic imports to the entry, not lazy routes'", () => {
+    const out = withShellCss(lazyRootManifest) as ViteManifest;
+    expect(out['src/entry-client.tsx']?.css).toEqual(['assets/Root.css', 'assets/bricks.css']);
+    expect(out['src/Root.tsx']).toBe(lazyRootManifest['src/Root.tsx']);
+    expect(lazyRootManifest['src/entry-client.tsx']?.css).toBeUndefined();
+    expect(withShellCss(manifest)).toBe(manifest);
+  });
+});
+
 describe('createRender', () => {
   const createdRender = createRender({ manifest, app: () => <Doc /> });
   const context = { nonce: 'n0nce' } as Parameters<typeof createdRender>[1];
@@ -104,6 +125,17 @@ describe('createRender', () => {
       renderToStream(() => <Probe />),
     );
     expect(outside).toContain('content="hydrate=true nonce=ev"');
+  });
+
+  it("links the app tree's CSS when the entry loads it with import()", async () => {
+    const lazyRender = createRender({ manifest: lazyRootManifest, app: () => <Doc /> });
+    for (const path of ['/about', '/admin']) {
+      const request = new Request(`http://site.test${path}`);
+      const html = await provideRequestEvent(createRequestEvent(request), () => lazyRender(request, context));
+      expect(html).toContain('href="/assets/Root.css"');
+      expect(html).toContain('href="/assets/bricks.css"');
+      expect(html).not.toContain('href="/assets/admin.css"');
+    }
   });
 
   it('hydrates the admin, with the client entry and the nonce', async () => {

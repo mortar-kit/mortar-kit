@@ -4,6 +4,17 @@ All `@mortar-kit` packages release together, at the same version. Each
 release lists what it adds and, under **Upgrading**, anything that can stop
 an existing site from building or starting.
 
+## Unreleased
+
+### Fixed
+
+- In a build, `createRender` links the CSS of the app tree that the client
+  entry loads with `import()` (an entry-client's `import('./Root.tsx')`),
+  so a site's global stylesheet, imported by its App, is on every page.
+  Before, public pages in production had none of it; the dev server was
+  unaffected. `withShellCss(manifest)` (`@mortar-kit/core/render`) is the
+  step on its own.
+
 ## 0.3.0 (2026-11-24)
 
 These come from feedback on a site built with 0.2.0.
