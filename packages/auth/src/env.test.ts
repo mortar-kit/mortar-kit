@@ -83,9 +83,26 @@ describe('authFromEnv', () => {
   });
 
   it('uses only authorize without MORTAR_ADMINS, even in development', async () => {
-    const auth = authFromEnv({ dev: true, authorize: () => null, store: createMemoryStore(), env: {} });
-    const session = await createSealer('development-only-secret-do-not-use-in-production').seal({ email: 'admin@example.com', method: 'email' }, 60);
+    const auth = authFromEnv({ dev: true, authorize: () => null, store: createMemoryStore(), env: { MORTAR_AUTH_SECRET: SECRET } });
+    const session = await createSealer(SECRET).seal({ email: 'admin@example.com', method: 'email' }, 60);
     expect(await auth.user(new Request('http://site.test/admin', { headers: { cookie: `mortar_session=${session}` } }))).toBeNull();
+  });
+
+  it("signs development sessions with a random secret nobody can forge with, kept across reloads", async () => {
+    const request = (cookie: string) => new Request('http://site.test/admin', { headers: { cookie: `mortar_session=${cookie}` } });
+    const forged = await createSealer('development-only-secret-do-not-use-in-production').seal({ email: 'admin@example.com', method: 'email' }, 60);
+    const auth = authFromEnv({ dev: true, store: createMemoryStore(), env: {} });
+    expect(await auth.user(request(forged))).toBeNull();
+    // A real dev sign-in still works after the module is set up again (a hot reload).
+    const s = createMemoryStore();
+    const sent: string[] = [];
+    const first = authFromEnv({ dev: true, store: s, mailer: { send: async (m) => void sent.push(m.text) }, env: {} });
+    await first.handle(new Request('http://site.test/admin/auth/email', { method: 'POST', headers: { origin: 'http://site.test', 'content-type': 'application/x-www-form-urlencoded' }, body: 'email=admin%40example.com' }));
+    const code = /is (\d{6})/.exec(sent[0]!)![1]!;
+    const signedIn = await first.handle(new Request('http://site.test/admin/auth/email/callback', { method: 'POST', headers: { origin: 'http://site.test', 'content-type': 'application/x-www-form-urlencoded' }, body: `email=admin%40example.com&code=${code}` }));
+    const cookie = signedIn!.headers.getSetCookie()[0]!.split(';')[0]!.slice('mortar_session='.length);
+    const second = authFromEnv({ dev: true, store: createMemoryStore(), env: {} });
+    expect(await second.user(request(cookie))).toEqual({ email: 'admin@example.com' });
   });
 });
 

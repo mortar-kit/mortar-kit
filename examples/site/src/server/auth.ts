@@ -4,7 +4,8 @@
 //
 // authFromEnv reads the environment (see the Sign-in guide):
 // - MORTAR_AUTH_SECRET: at least 32 characters (`openssl rand -base64 32`).
-//   Required in production; development falls back to a fixed secret.
+//   Required in production; development falls back to a random one (sign
+//   in again after restarting the dev server).
 // - MORTAR_ADMINS: comma-separated addresses or `*@domain`s that may sign
 //   in. Development default `admin@example.com`.
 // - GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET: turn on Sign in with Google

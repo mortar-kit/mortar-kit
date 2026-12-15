@@ -1,8 +1,9 @@
 // Passwordless email sign-in. One email carries both a link and a 6-digit
 // code: the link for the device the email is read on, the code for typing
 // into the browser that asked. Only someone `authorize` accepts is sent
-// anything, and the sign-in page reads "check your email" either way, so
-// it never tells who has access. The pending sign-in is kept in a
+// anything, and the sign-in page reads "check your email" either way (sent
+// without waiting for the mailer, so the timing is the same too), so it
+// never tells who has access. The pending sign-in is kept in a
 // ContentStore (reserved collection `mortar-auth-tokens`), one record per
 // address, holding only keyed hashes: single use, expiring, a few tries.
 // Tries are counted one at a time per address (so parallel guesses can't
@@ -109,24 +110,33 @@ export function email(options: EmailOptions): AuthMethod {
         const token = randomToken();
         const code = randomDigits(6);
         const now = Date.now();
-        await write(slug, { tokenHash: await ctx.sealer.hash(token), codeHash: await ctx.sealer.hash(code), sent: now, expires: now + ttl, attempts: 0 });
+        const tokenHash = await ctx.sealer.hash(token);
+        await write(slug, { tokenHash, codeHash: await ctx.sealer.hash(code), sent: now, expires: now + ttl, attempts: 0 });
         const link = ctx.signInUrl({ method: id, email: address, token, returnTo: ctx.returnTo });
         const site = options.siteName ?? new URL(link).host;
         const minutes = Math.round(ttl / 60_000);
-        try {
-          await options.mailer.send({
-            to: address,
-            subject: `Your sign-in code for ${site}: ${code}`,
-            text: `Your code to sign in to ${site} is ${code}.\n\nOr open this link:\n${link}\n\nBoth expire in ${minutes} minutes and work once. If you didn't ask to sign in, ignore this email.`,
-            html:
-              `<p>Your code to sign in to ${escape(site)} is <strong style="font-size:1.25em;letter-spacing:0.1em">${code}</strong>.</p>` +
-              `<p>Or <a href="${escape(link)}">sign in with this link</a>.</p>` +
-              `<p>Both expire in ${minutes} minutes and work once. If you didn't ask to sign in, ignore this email.</p>`,
-          });
-        } catch (error) {
-          await store.remove(EMAIL_TOKENS_COLLECTION, slug);
-          throw error;
-        }
+        // Sent without waiting, so the answer takes as long for an address
+        // that may sign in as for one that may not (the page reads the same).
+        void Promise.resolve()
+          .then(() =>
+            options.mailer.send({
+              to: address,
+              subject: `Your sign-in code for ${site}: ${code}`,
+              text: `Your code to sign in to ${site} is ${code}.\n\nOr open this link:\n${link}\n\nBoth expire in ${minutes} minutes and work once. If you didn't ask to sign in, ignore this email.`,
+              html:
+                `<p>Your code to sign in to ${escape(site)} is <strong style="font-size:1.25em;letter-spacing:0.1em">${code}</strong>.</p>` +
+                `<p>Or <a href="${escape(link)}">sign in with this link</a>.</p>` +
+                `<p>Both expire in ${minutes} minutes and work once. If you didn't ask to sign in, ignore this email.</p>`,
+            }),
+          )
+          .catch((error: unknown) => {
+            console.error(`Mortar auth: the sign-in email to ${address} was not sent.`, error);
+            // Drop the sign-in it was for (not a newer one), so asking again sends a fresh email.
+            return oneAtATime(slug, async () => {
+              if ((await read(slug))?.tokenHash === tokenHash) await store.remove(EMAIL_TOKENS_COLLECTION, slug);
+            });
+          })
+          .catch(() => {});
         return sentPage;
       });
     },

@@ -5,7 +5,7 @@ import { createMemoryStore } from '@mortar-kit/core';
 import { describe, expect, it, vi } from 'vitest';
 
 import { allowEmails } from './allow.ts';
-import { createAuth, type AuthOptions } from './auth.ts';
+import { createAuth, SESSIONS_COLLECTION, type AuthOptions } from './auth.ts';
 import { email, EMAIL_TOKENS_COLLECTION } from './email.ts';
 import { google } from './google.ts';
 import type { MailMessage } from './mailer.ts';
@@ -142,6 +142,30 @@ describe('createAuth', () => {
     expect((await s.auth.handle(get('/admin/auth/sign-out')))?.status).toBe(405);
   });
 
+  it('ends every session of that person on sign-out when it has a sessions store', async () => {
+    const sessions = createMemoryStore();
+    const s = setup({ sessions });
+    const first = cookiesOf((await signInByCode(s))!);
+    const copied = first;
+    const second = cookiesOf((await signInByCode(s))!);
+    expect(await s.auth.user(get('/admin', copied))).not.toBeNull();
+    await s.auth.handle(post('/admin/auth/sign-out', {}, { cookie: first }));
+    // Both the copied cookie and the other browser's session are over.
+    expect(await s.auth.user(get('/admin', copied))).toBeNull();
+    expect(await s.auth.user(get('/admin', second))).toBeNull();
+    expect(JSON.stringify(await sessions.list(SESSIONS_COLLECTION))).not.toContain('ada@example.com');
+    // Signing in again works.
+    await new Promise((resolve) => setTimeout(resolve, 2));
+    expect(await s.auth.user(get('/admin', cookiesOf((await signInByCode(s))!)))).toEqual({ email: 'ada@example.com' });
+  });
+
+  it('keeps sessions to the cookie without a sessions store', async () => {
+    const s = setup();
+    const cookie = cookiesOf((await signInByCode(s))!);
+    await s.auth.handle(post('/admin/auth/sign-out', {}, { cookie }));
+    expect(await s.auth.user(get('/admin', cookie))).not.toBeNull();
+  });
+
   it('refuses cross-site posts to its routes', async () => {
     const s = setup();
     const response = await s.auth.handle(post('/admin/auth/email', { email: 'ada@example.com' }, { origin: 'https://evil.test' }));
@@ -276,17 +300,22 @@ describe('email()', () => {
     }
   });
 
-  it('tells the person when the email could not be sent', async () => {
+  it("answers without waiting for the mailer, and drops the sign-in when the email couldn't be sent", async () => {
     const store = createMemoryStore();
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    let fail!: (reason: Error) => void;
     const auth = createAuth({
-      methods: [email({ store, mailer: { send: () => Promise.reject(new Error('SMTP down')) } })],
+      methods: [email({ store, mailer: { send: () => new Promise((_, reject) => void (fail = reject)) } })],
       authorize: allowEmails(['ada@example.com']),
       secret: SECRET,
     });
+    // The page is the same as for a stranger, before the mailer has answered.
     const response = await auth.handle(post('/admin/auth/email', { email: 'ada@example.com' }));
-    expect(location(response).searchParams.get('error')).toBe('failed');
-    expect(await store.list(EMAIL_TOKENS_COLLECTION)).toEqual([]);
+    expect(location(response).searchParams.get('sent')).toBe('ada@example.com');
+    expect(await store.list(EMAIL_TOKENS_COLLECTION)).toHaveLength(1);
+    fail(new Error('SMTP down'));
+    await vi.waitFor(async () => expect(await store.list(EMAIL_TOKENS_COLLECTION)).toEqual([]));
+    expect(error).toHaveBeenCalled();
     error.mockRestore();
   });
 });
