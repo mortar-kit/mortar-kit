@@ -6,6 +6,35 @@ an existing site from building or starting.
 
 ## Unreleased
 
+### Security
+
+- Email sign-in counts tries one at a time per address, so guesses sent
+  together can't get past the five allowed, and a sign-in that used up
+  its tries stays locked (no new code is sent) until it expires. Before,
+  a burst of guesses got about 30 tries per code and a fresh code could
+  be asked for at once, so a 6-digit code could be brute forced. The
+  sign-in page shows the new `locked` error.
+- `authFromEnv` needs `MORTAR_BASE_URL` for email sign-in outside
+  development. Without it, an emailed link took its host from the
+  request's `Host` header, so anyone could have the real admin's sign-in
+  email link to their own site.
+- The sign-in rate limit keys clients by the last `X-Forwarded-For` entry
+  (the one the proxy added), else `X-Real-IP`, as the new
+  `clientAddress(request)` does. It took the first entry, which the client
+  sets itself, so the limit could be dodged.
+- `returnTo` refuses whitespace and control characters: a tab made
+  `/<tab>/evil.example` pass as a path, and browsers then followed it to
+  another site after signing in.
+
+### Upgrading
+
+- Production sites with email sign-in through `authFromEnv` must set
+  `MORTAR_BASE_URL` (e.g. `https://example.com`), or the server refuses to
+  start. With `createAuth` directly, pass `baseUrl`.
+- If a proxy in front of your site sets only `X-Real-IP` and passes the
+  client's own `X-Forwarded-For` through, pass `clientKey` to
+  `createMiddleware`.
+
 ### Fixed
 
 - In a build, `createRender` links the CSS of the app tree that the client

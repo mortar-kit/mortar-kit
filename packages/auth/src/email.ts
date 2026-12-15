@@ -5,6 +5,9 @@
 // it never tells who has access. The pending sign-in is kept in a
 // ContentStore (reserved collection `mortar-auth-tokens`), one record per
 // address, holding only keyed hashes: single use, expiring, a few tries.
+// Tries are counted one at a time per address (so parallel guesses can't
+// slip past the count), and a sign-in that used up its tries stays locked
+// until it expires: no new code is sent for it before then.
 // The link opens the sign-in page, which posts it on a button press, so
 // mail scanners that open links don't use it up.
 import type { ContentStore } from '@mortar-kit/core';
@@ -63,6 +66,17 @@ export function email(options: EmailOptions): AuthMethod {
     return { tokenHash: f.tokenHash, codeHash: f.codeHash, expires: f.expires, sent: Number(f.sent) || 0, attempts: Number(f.attempts) || 0 };
   };
   const write = (slug: string, pending: Pending) => store.put(EMAIL_TOKENS_COLLECTION, { id: slug, slug, fields: { ...pending } });
+  /** Runs `fn` after every earlier call for the same address has finished, so a check and its write never interleave. */
+  const queues = new Map<string, Promise<unknown>>();
+  const oneAtATime = <T>(slug: string, fn: () => Promise<T>): Promise<T> => {
+    const run = (queues.get(slug) ?? Promise.resolve()).then(fn, fn);
+    const settled = run.catch(() => {});
+    queues.set(slug, settled);
+    void settled.then(() => {
+      if (queues.get(slug) === settled) queues.delete(slug);
+    });
+    return run;
+  };
   /** Drops other addresses' expired sign-ins, so they don't pile up. */
   const sweep = async () => {
     const now = Date.now();
@@ -85,32 +99,36 @@ export function email(options: EmailOptions): AuthMethod {
       await sweep().catch((error: unknown) => console.error('Mortar auth: could not clear expired email sign-ins.', error));
       if (!(await ctx.allows({ email: address, method: id }))) return sentPage;
       const slug = await slugOf(ctx, address);
-      const previous = await read(slug);
-      // Asked again within a minute: the first email is on its way.
-      if (previous && Date.now() - previous.sent < RESEND_AFTER && previous.expires > Date.now()) return sentPage;
+      return oneAtATime(slug, async () => {
+        const previous = await read(slug);
+        const live = previous !== null && previous.expires > Date.now();
+        // Asked again within a minute: the first email is on its way. Out of
+        // tries: locked until it expires, so guessing can't start over.
+        if (live && (Date.now() - previous.sent < RESEND_AFTER || previous.attempts >= MAX_ATTEMPTS)) return sentPage;
 
-      const token = randomToken();
-      const code = randomDigits(6);
-      const now = Date.now();
-      await write(slug, { tokenHash: await ctx.sealer.hash(token), codeHash: await ctx.sealer.hash(code), sent: now, expires: now + ttl, attempts: 0 });
-      const link = ctx.signInUrl({ method: id, email: address, token, returnTo: ctx.returnTo });
-      const site = options.siteName ?? new URL(link).host;
-      const minutes = Math.round(ttl / 60_000);
-      try {
-        await options.mailer.send({
-          to: address,
-          subject: `Your sign-in code for ${site}: ${code}`,
-          text: `Your code to sign in to ${site} is ${code}.\n\nOr open this link:\n${link}\n\nBoth expire in ${minutes} minutes and work once. If you didn't ask to sign in, ignore this email.`,
-          html:
-            `<p>Your code to sign in to ${escape(site)} is <strong style="font-size:1.25em;letter-spacing:0.1em">${code}</strong>.</p>` +
-            `<p>Or <a href="${escape(link)}">sign in with this link</a>.</p>` +
-            `<p>Both expire in ${minutes} minutes and work once. If you didn't ask to sign in, ignore this email.</p>`,
-        });
-      } catch (error) {
-        await store.remove(EMAIL_TOKENS_COLLECTION, slug);
-        throw error;
-      }
-      return sentPage;
+        const token = randomToken();
+        const code = randomDigits(6);
+        const now = Date.now();
+        await write(slug, { tokenHash: await ctx.sealer.hash(token), codeHash: await ctx.sealer.hash(code), sent: now, expires: now + ttl, attempts: 0 });
+        const link = ctx.signInUrl({ method: id, email: address, token, returnTo: ctx.returnTo });
+        const site = options.siteName ?? new URL(link).host;
+        const minutes = Math.round(ttl / 60_000);
+        try {
+          await options.mailer.send({
+            to: address,
+            subject: `Your sign-in code for ${site}: ${code}`,
+            text: `Your code to sign in to ${site} is ${code}.\n\nOr open this link:\n${link}\n\nBoth expire in ${minutes} minutes and work once. If you didn't ask to sign in, ignore this email.`,
+            html:
+              `<p>Your code to sign in to ${escape(site)} is <strong style="font-size:1.25em;letter-spacing:0.1em">${code}</strong>.</p>` +
+              `<p>Or <a href="${escape(link)}">sign in with this link</a>.</p>` +
+              `<p>Both expire in ${minutes} minutes and work once. If you didn't ask to sign in, ignore this email.</p>`,
+          });
+        } catch (error) {
+          await store.remove(EMAIL_TOKENS_COLLECTION, slug);
+          throw error;
+        }
+        return sentPage;
+      });
     },
 
     async callback(request, ctx) {
@@ -123,23 +141,27 @@ export function email(options: EmailOptions): AuthMethod {
       if (!address || (!token && !code)) return ctx.fail('invalid');
 
       const slug = await slugOf(ctx, address);
-      const pending = await read(slug);
-      if (!pending) return ctx.fail('expired');
-      if (pending.expires <= Date.now()) {
+      return oneAtATime(slug, async () => {
+        const pending = await read(slug);
+        if (!pending) return ctx.fail('expired');
+        if (pending.expires <= Date.now()) {
+          await store.remove(EMAIL_TOKENS_COLLECTION, slug);
+          return ctx.fail('expired');
+        }
+        // Out of tries: even the right code no longer works.
+        if (pending.attempts >= MAX_ATTEMPTS) return ctx.fail('locked');
+        const matches = token ? (await ctx.sealer.hash(token)) === pending.tokenHash : (await ctx.sealer.hash(code!)) === pending.codeHash;
+        if (!matches) {
+          const attempts = pending.attempts + 1;
+          // Kept when out of tries (until it expires), so no new code can be sent to keep guessing.
+          await write(slug, { ...pending, attempts });
+          if (attempts >= MAX_ATTEMPTS) return ctx.fail('locked');
+          // A wrong code keeps the code form open; a wrong link starts again.
+          return ctx.fail('invalid', code ? { method: id, sent: address } : {});
+        }
         await store.remove(EMAIL_TOKENS_COLLECTION, slug);
-        return ctx.fail('expired');
-      }
-      const matches = token ? (await ctx.sealer.hash(token)) === pending.tokenHash : (await ctx.sealer.hash(code!)) === pending.codeHash;
-      if (!matches) {
-        const attempts = pending.attempts + 1;
-        if (attempts >= MAX_ATTEMPTS) await store.remove(EMAIL_TOKENS_COLLECTION, slug);
-        else await write(slug, { ...pending, attempts });
-        // A wrong code keeps the code form open; a wrong link starts again.
-        if (attempts >= MAX_ATTEMPTS) return ctx.fail('expired');
-        return ctx.fail('invalid', code ? { method: id, sent: address } : {});
-      }
-      await store.remove(EMAIL_TOKENS_COLLECTION, slug);
-      return { identity: { email: address, method: id }, returnTo: ctx.returnTo };
+        return { identity: { email: address, method: id }, returnTo: ctx.returnTo };
+      });
     },
   };
 }

@@ -27,9 +27,18 @@ describe('authFromEnv', () => {
         GOOGLE_CLIENT_SECRET: 'shh',
         RESEND_API_KEY: 're_test',
         MORTAR_EMAIL_FROM: 'Site <admin@example.com>',
+        MORTAR_BASE_URL: 'https://site.test',
       },
     });
     expect(auth.methods.map((m) => m.id)).toEqual(['google', 'email']);
+  });
+
+  it('refuses email sign-in in production without MORTAR_BASE_URL', () => {
+    const env = { MORTAR_AUTH_SECRET: SECRET, MORTAR_ADMINS: 'ada@example.com' };
+    const mailer = { send: async () => {} };
+    expect(() => authFromEnv({ dev: false, store: createMemoryStore(), mailer, env })).toThrow(/MORTAR_BASE_URL/);
+    expect(() => authFromEnv({ dev: false, store: createMemoryStore(), mailer, env, baseUrl: 'https://site.test' })).not.toThrow();
+    expect(() => authFromEnv({ dev: true, store: createMemoryStore(), mailer, env })).not.toThrow();
   });
 
   it('falls back to a dev secret, admin and console mailer in development', async () => {
@@ -55,14 +64,14 @@ describe('authFromEnv', () => {
 
   it('lets options win over the environment', async () => {
     const authorize = vi.fn(() => ({ id: 1 }));
-    const auth = authFromEnv({ dev: false, secret: SECRET, authorize, mailer: { send: async () => {} }, store: createMemoryStore(), env: {} });
+    const auth = authFromEnv({ dev: false, secret: SECRET, authorize, mailer: { send: async () => {} }, store: createMemoryStore(), env: { MORTAR_BASE_URL: 'https://site.test' } });
     expect(auth.methods.map((m) => m.id)).toEqual(['email']);
     expect(await auth.user(new Request('http://site.test/'))).toBeNull();
   });
 
   it('lets MORTAR_ADMINS in as well as whoever authorize accepts', async () => {
     const authorize = vi.fn(({ identity }: AuthorizeInput) => (identity.email === 'bo@example.com' ? { email: identity.email, role: 'editor' } : null));
-    const auth = authFromEnv({ dev: false, authorize, store: createMemoryStore(), mailer: { send: async () => {} }, env: { MORTAR_AUTH_SECRET: SECRET, MORTAR_ADMINS: 'ada@example.com' } });
+    const auth = authFromEnv({ dev: false, authorize, store: createMemoryStore(), mailer: { send: async () => {} }, env: { MORTAR_AUTH_SECRET: SECRET, MORTAR_ADMINS: 'ada@example.com', MORTAR_BASE_URL: 'https://site.test' } });
     const sealer = createSealer(SECRET);
     const as = async (email: string) => {
       const session = await sealer.seal({ email, method: 'email' }, 60);

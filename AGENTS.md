@@ -164,18 +164,23 @@ further construction puns).
   the user). It runs at sign-in and on every
   guarded request. `authFromEnv({ store })` builds it all from env
   (`MORTAR_AUTH_SECRET`, `MORTAR_ADMINS`, `GOOGLE_CLIENT_*`, `RESEND_API_KEY` +
-  `MORTAR_EMAIL_FROM`, `MORTAR_BASE_URL`; `MORTAR_ADMINS` gets in alongside a
+  `MORTAR_EMAIL_FROM`, `MORTAR_BASE_URL` (required for email sign-in outside
+  dev, so links never take their host from the request's Host header);
+  `MORTAR_ADMINS` gets in alongside a
   given `authorize`, which is asked first); its dev fallbacks (secret, admin,
   console mailer) apply only under Vite's `import.meta.env.DEV`. Sessions are a stateless HMAC-signed cookie (Web Crypto;
   `secret` may be an array to rotate). Email sends a code and a link in one
   message through a `Mailer` (`consoleMailer()` for dev, `resendMailer()`
   optional, any provider in a few lines); pending sign-ins are
-  hashes in a ContentStore under `mortar-auth-tokens`. The link opens the
+  hashes in a ContentStore under `mortar-auth-tokens`; tries are counted
+  one at a time per address (in-process queue), and five wrong ones lock
+  the sign-in (`locked` error, no new code) until it expires. The link opens the
   sign-in page, which posts it (mail scanners can't use it up).
   `createMiddleware({ auth, blobs, rateLimit?, clientKey?, csp?, headers?,
   sitemap?, robots?, dev? })` is the site's `start.middleware`: a per-client
   limit on sign-in posts (sending and trying codes counted apart; in memory;
-  keyed by X-Forwarded-For/X-Real-IP, unkeyed requests unlimited so nobody
+  keyed by `clientAddress`: the last X-Forwarded-For entry, else X-Real-IP,
+  never the client-set first entry; unkeyed requests unlimited so nobody
   can lock editors out), then `auth.handle` (auth routes under `/admin/auth`,
   redirects for `protect`ed `/admin`), then `/sitemap.xml` and `/robots.txt`
   when given, then uploads at `blobs.url('')`, then pages with a nonce CSP

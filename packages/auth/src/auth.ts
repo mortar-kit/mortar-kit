@@ -26,7 +26,7 @@ export interface AuthorizeInput {
 }
 
 /** Why a sign-in failed: the `error` parameter of the sign-in page. */
-export type AuthError = 'denied' | 'expired' | 'invalid' | 'invalid-email' | 'failed';
+export type AuthError = 'denied' | 'expired' | 'invalid' | 'invalid-email' | 'locked' | 'failed';
 
 /** A sign-in method, as the sign-in page lists it. Plain JSON, so it can cross a server function. */
 export interface AuthMethodInfo {
@@ -119,9 +119,12 @@ export interface AuthOptions<User> {
   cookieName?: string;
   /**
    * The site's public origin, e.g. `https://example.com`: OAuth redirect
-   * URIs, email links and the same-origin check use it. Set it behind a
-   * proxy, where the request's own URL may be `http://localhost:3000`.
-   * Default: the origin of each request.
+   * URIs, email links and the same-origin check use it. Set it in
+   * production: without it each request's own origin is used, which comes
+   * from its Host header, so a client could have an emailed link point at
+   * another host (`authFromEnv` refuses email sign-in without it outside
+   * development). Behind a proxy the request's URL may also be
+   * `http://localhost:3000`. Default: the origin of each request.
    */
   baseUrl?: string;
 }
@@ -208,10 +211,17 @@ export function createAuth<User>(options: AuthOptions<User>): Auth<User> {
     return new Response(null, { status: 303, headers });
   };
 
-  /** A path on this site to come back to, never somewhere else (`//evil.com`) or the auth pages themselves. */
+  /**
+   * A path on this site to come back to, never somewhere else (`//evil.com`,
+   * or `/<tab>/evil.com`, which browsers read as `//evil.com`) or the auth
+   * pages themselves.
+   */
   const safeReturn = (value: unknown): string => {
-    if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return home;
-    const path = clean(new URL(value, 'http://x').pathname);
+    // oxlint-disable-next-line no-control-regex -- control characters are what this refuses.
+    if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[\\\s\u0000-\u001f\u007f]/.test(value)) return home;
+    const url = new URL(value, 'http://x');
+    if (url.origin !== 'http://x') return home;
+    const path = clean(url.pathname);
     return under(path, basePath) || under(path, signInPath) ? home : value;
   };
 

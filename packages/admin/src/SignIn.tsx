@@ -24,7 +24,7 @@ export interface SignInMethod {
 
 /** The sign-in page's search parameters, as the auth routes set them. */
 export interface SignInParams {
-  /** Why the last attempt failed: `denied`, `expired`, `invalid`, `invalid-email` or `failed`. */
+  /** Why the last attempt failed: `denied`, `expired`, `invalid`, `invalid-email`, `locked` or `failed`. */
   error?: string;
   /** With `sent`: the email method that sent it. */
   method?: string;
@@ -51,6 +51,7 @@ const MESSAGES: Record<string, string> = {
   expired: 'That sign-in has expired. Please start again.',
   invalid: "That code or link isn't right. Please try again.",
   'invalid-email': 'Enter a valid email address.',
+  locked: 'Too many wrong codes. Please wait 15 minutes, then start again.',
   failed: 'Something went wrong signing in. Please try again.',
 };
 

@@ -156,6 +156,10 @@ describe('createAuth', () => {
       ['//evil.test/x', '/admin'],
       ['https://evil.test', '/admin'],
       ['/\\evil.test', '/admin'],
+      // Browsers drop tabs and newlines from URLs, so these would be //evil.test.
+      ['/\t/evil.test', '/admin'],
+      ['/\n/evil.test', '/admin'],
+      ['/ /evil.test', '/admin'],
       ['/admin/auth/sign-out', '/admin'],
     ] as const) {
       await s.auth.handle(post('/admin/auth/email', { email: 'ada@example.com', returnTo }));
@@ -221,16 +225,41 @@ describe('email()', () => {
     expect(s.sent).toHaveLength(1);
   });
 
-  it('allows a few wrong codes, then drops the sign-in', async () => {
+  it('allows a few wrong codes, then locks the sign-in until it expires', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      const s = setup();
+      await s.auth.handle(post('/admin/auth/email', { email: 'ada@example.com' }));
+      const code = /is (\d{6})/.exec(s.sent[0]!.text)![1]!;
+      const wrong = code === '000000' ? '111111' : '000000';
+      const errors = [];
+      for (let i = 0; i < 5; i++) errors.push(location(await s.auth.handle(post('/admin/auth/email/callback', { email: 'ada@example.com', code: wrong }))).searchParams.get('error'));
+      expect(errors).toEqual(['invalid', 'invalid', 'invalid', 'invalid', 'locked']);
+      const response = await s.auth.handle(post('/admin/auth/email/callback', { email: 'ada@example.com', code }));
+      expect(location(response).searchParams.get('error')).toBe('locked');
+      // No fresh code to guess at until the locked one expires.
+      vi.setSystemTime(Date.now() + 5 * 60_000);
+      await s.auth.handle(post('/admin/auth/email', { email: 'ada@example.com' }));
+      expect(s.sent).toHaveLength(1);
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      await s.auth.handle(post('/admin/auth/email', { email: 'ada@example.com' }));
+      expect(s.sent).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('counts guesses sent at the same time one by one', async () => {
     const s = setup();
     await s.auth.handle(post('/admin/auth/email', { email: 'ada@example.com' }));
     const code = /is (\d{6})/.exec(s.sent[0]!.text)![1]!;
-    const wrong = code === '000000' ? '111111' : '000000';
-    const errors = [];
-    for (let i = 0; i < 5; i++) errors.push(location(await s.auth.handle(post('/admin/auth/email/callback', { email: 'ada@example.com', code: wrong }))).searchParams.get('error'));
-    expect(errors).toEqual(['invalid', 'invalid', 'invalid', 'invalid', 'expired']);
-    const response = await s.auth.handle(post('/admin/auth/email/callback', { email: 'ada@example.com', code }));
-    expect(location(response).searchParams.get('error')).toBe('expired');
+    const guesses = Array.from({ length: 40 }, (_, i) => String(100000 + i)).filter((g) => g !== code);
+    // The right code last in a burst of wrong ones: the count stops it.
+    const responses = await Promise.all([...guesses, code].map((c) => s.auth.handle(post('/admin/auth/email/callback', { email: 'ada@example.com', code: c }))));
+    const errors = responses.map((r) => location(r).searchParams.get('error'));
+    expect(errors.filter((e) => e === 'invalid')).toHaveLength(4);
+    expect(errors.at(-1)).toBe('locked');
+    expect(responses.some((r) => r!.headers.getSetCookie().some((c) => c.startsWith('mortar_session=') && !c.startsWith('mortar_session=;')))).toBe(false);
   });
 
   it('expires codes', async () => {

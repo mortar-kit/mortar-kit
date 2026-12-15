@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { allowEmails } from './allow.ts';
 import { createAuth } from './auth.ts';
-import { createLimiter, createMiddleware, type MiddlewareEvent, type MiddlewareOptions } from './middleware.ts';
+import { clientAddress, createLimiter, createMiddleware, type MiddlewareEvent, type MiddlewareOptions } from './middleware.ts';
 
 const ORIGIN = 'http://site.test';
 const auth = createAuth({ methods: [], authorize: allowEmails(['ada@example.com']), secret: 'a-test-secret-that-is-long-enough-123' });
@@ -105,14 +105,23 @@ describe('createMiddleware', () => {
 
   it('limits sign-in posts per client', async () => {
     const middleware = createMiddleware({ auth, dev: false, rateLimit: { max: 2, window: 60 } });
-    const attempt = (ip: string) =>
-      middleware({ request: new Request(`${ORIGIN}/admin/auth/email`, { method: 'POST', headers: { origin: ORIGIN, 'x-forwarded-for': `${ip}, 10.0.0.1` } }) }, page);
+    // The proxy appends the address it saw; the entries before it are the client's own claim.
+    const attempt = (ip: string, claimed = '6.6.6.6') =>
+      middleware({ request: new Request(`${ORIGIN}/admin/auth/email`, { method: 'POST', headers: { origin: ORIGIN, 'x-forwarded-for': `${claimed}, ${ip}` } }) }, page);
     expect((await attempt('1.1.1.1')).status).toBe(404);
-    expect((await attempt('1.1.1.1')).status).toBe(404);
-    const limited = await attempt('1.1.1.1');
+    expect((await attempt('1.1.1.1', '7.7.7.7')).status).toBe(404);
+    const limited = await attempt('1.1.1.1', '8.8.8.8');
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
     expect((await attempt('2.2.2.2')).status).toBe(404);
+  });
+
+  it('takes the client address from the last X-Forwarded-For entry, else X-Real-IP', () => {
+    const at = (headers: Record<string, string>) => clientAddress(new Request(ORIGIN, { headers }));
+    expect(at({ 'x-forwarded-for': '6.6.6.6, 1.1.1.1' })).toBe('1.1.1.1');
+    expect(at({ 'x-forwarded-for': '1.1.1.1', 'x-real-ip': '2.2.2.2' })).toBe('1.1.1.1');
+    expect(at({ 'x-real-ip': '2.2.2.2' })).toBe('2.2.2.2');
+    expect(at({})).toBeUndefined();
   });
 });
 
