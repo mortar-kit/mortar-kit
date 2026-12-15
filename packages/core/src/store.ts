@@ -130,6 +130,8 @@ export interface Assets {
 export interface Content extends ContentSource {
   /** The collections it serves (`createContent` sets it), for `createContentServer` to find each one's `canWrite`. */
   readonly collections?: readonly AnyCollection[];
+  /** The bricks its bodies use (`createContent` sets it), for `createContentServer` to find each entry's private fields. */
+  readonly bricks?: readonly AnyBrick[];
   /**
    * Validates a document (from an untrusted client) and stores it. Problems
    * are returned, not thrown. Renaming its slug moves it. Writes through one
@@ -294,6 +296,7 @@ export function createContent(options: ContentOptions): Content & Pick<Required<
 
   return {
     collections: options.collections,
+    bricks,
     async list(name, listOptions) {
       const c = need(name);
       // null too: a trailing undefined argument arrives as null through a GET server function.
