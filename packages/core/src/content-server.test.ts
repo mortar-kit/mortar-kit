@@ -7,6 +7,7 @@ import { provideRequestEvent } from '@solidjs/web/storage';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createMemoryBlobStore } from './assets.ts';
+import { defineBrick } from './brick.ts';
 import { defineCollection } from './collection.ts';
 import { contentClient } from './content-client.ts';
 import { createContentServer, type ContentServer } from './content-server.ts';
@@ -158,5 +159,73 @@ describe('contentClient', () => {
     expect(upload?.ok).toBe(true);
     expect(onWrite).toHaveBeenCalledTimes(2);
     expect((await client.freshSource.list('posts', { limit: 1 })).length).toBe(1);
+  });
+});
+
+describe('createContentServer private data', () => {
+  const form = defineBrick({
+    name: 'form',
+    label: 'Form',
+    schema: { heading: fields.text({ label: 'Heading' }), to: fields.text({ label: 'Send to', default: '', private: true }) },
+    component: () => null,
+  });
+  const pages = defineCollection({
+    name: 'pages',
+    label: 'Pages',
+    body: true,
+    fields: { title: fields.text({ label: 'Title' }), notes: fields.text({ label: 'Notes', private: true }) },
+  });
+  const members = defineCollection({ name: 'members', label: 'Members', private: true, fields: { email: fields.text({ label: 'Email' }) } });
+
+  async function privateSetup() {
+    const content = createContent({ store: createMemoryStore(), collections: [pages, members, posts], bricks: [form] });
+    const auth = {
+      async require(request: Request) {
+        if (request.headers.get('cookie') !== 'session=ok') throw new Response('Sign in required', { status: 401 });
+        return { email: 'admin@example.com' };
+      },
+    };
+    const server = createContentServer({ content, auth });
+    const page = { id: 'contact', slug: 'contact', fields: { title: 'Contact', notes: 'internal' }, entries: [{ brick: 'form', id: 'f1', data: { heading: 'Hi', to: 'inbox@example.com' } }] };
+    expect((await content.save('pages', page)).ok).toBe(true);
+    expect((await content.save('members', { id: 'm1', slug: 'ada', fields: { email: 'ada@example.com' } })).ok).toBe(true);
+    return { content, server };
+  }
+
+  it('resets private fields for visitors and keeps them for editors', async () => {
+    const { server } = await privateSetup();
+    const visitor = await as(false, () => server.get('pages', { slug: 'contact' }));
+    expect(visitor?.fields).toEqual({ title: 'Contact', notes: '' });
+    expect(visitor?.entries?.[0]?.data).toEqual({ heading: 'Hi', to: '' });
+    expect((await as(false, () => server.list('pages')))[0]?.fields.notes).toBe('');
+    const editor = await as(true, () => server.get('pages', { slug: 'contact' }));
+    expect(editor?.fields.notes).toBe('internal');
+    expect(editor?.entries?.[0]?.data).toMatchObject({ to: 'inbox@example.com' });
+  });
+
+  it('hides private collections from visitors', async () => {
+    const { server } = await privateSetup();
+    expect(await as(false, () => server.list('members'))).toEqual([]);
+    expect(await as(false, () => server.get('members', { slug: 'ada' }))).toBeNull();
+    expect((await as(true, () => server.list('members'))).map((d) => d.slug)).toEqual(['ada']);
+  });
+
+  it("doesn't let visitors filter or sort by a private field", async () => {
+    const { server } = await privateSetup();
+    await expect(as(false, () => server.list('pages', { where: { notes: 'internal' } }))).rejects.toThrow(/private field/);
+    await expect(as(false, () => server.list('pages', { sort: { field: 'notes' } }))).rejects.toThrow(/private field/);
+    expect(await as(true, () => server.list('pages', { where: { notes: 'internal' } }))).toHaveLength(1);
+  });
+
+  it('prefers auth.user, and gives everything with auth: false', async () => {
+    const content = createContent({ store: createMemoryStore(), collections: [members], bricks: [] });
+    await content.save('members', { id: 'm1', slug: 'ada', fields: { email: 'ada@example.com' } });
+    const user = vi.fn(async (request: Request) => (request.headers.get('cookie') === 'session=ok' ? { email: 'a' } : null));
+    const require = vi.fn(async () => ({ email: 'a' }));
+    const server = createContentServer({ content, auth: { require, user } });
+    expect(await as(false, () => server.list('members'))).toEqual([]);
+    expect(await as(true, () => server.list('members'))).toHaveLength(1);
+    expect(require).not.toHaveBeenCalled();
+    expect(await createContentServer({ content, auth: false }).list('members')).toHaveLength(1);
   });
 });

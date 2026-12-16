@@ -94,6 +94,13 @@ export interface CollectionDefinition<F extends Fields> {
    * ```
    */
   canWrite?: (write: CollectionWrite<F>) => boolean | Promise<boolean>;
+  /**
+   * Documents only editors read, such as the `members` that `allowMembers`
+   * checks: `createContentServer`'s `list` and `get` answer `[]` and null
+   * to anyone not signed in. Server code reading `createContent` directly
+   * still sees them. A private collection has no `url`. Default false.
+   */
+  private?: boolean;
 }
 
 /** A registered collection. Its `SchemaOps` apply to a document's `fields` (keys outside the schema are kept). */
@@ -113,6 +120,8 @@ export interface Collection<F extends Fields = Fields> extends SchemaOps<F> {
   readonly home: string | undefined;
   /** Who may change its documents (see `CollectionDefinition.canWrite`). */
   readonly canWrite: ((write: CollectionWrite<F>) => boolean | Promise<boolean>) | undefined;
+  /** Whether only editors read its documents (see `CollectionDefinition.private`). */
+  readonly private: boolean;
   /** A document's path on the site, from `url`; undefined without one. */
   urlOf(doc: { slug: string }): string | undefined;
   /** A document's label in lists: its title field, or its slug when that is empty or there is no title field. */
@@ -152,6 +161,7 @@ export function defineCollection<const F extends Fields>(def: CollectionDefiniti
   if (sortField !== 'slug' && !Object.hasOwn(def.fields, sortField)) throw new Error(`${where}: cannot sort by unknown field "${sortField}"`);
   if (def.url !== undefined) checkUrlPattern(where, def.url);
   if (def.home !== undefined && def.url === undefined) throw new Error(`${where}: home needs a url`);
+  if (def.private && def.url !== undefined) throw new Error(`${where}: a private collection has no url (its documents aren't public pages)`);
   const body = def.body ?? false;
   const ops = keepExtra(schemaOps(def.fields), def.fields);
   return {
@@ -166,6 +176,7 @@ export function defineCollection<const F extends Fields>(def: CollectionDefiniti
     url: def.url,
     home: def.home,
     canWrite: def.canWrite,
+    private: def.private ?? false,
     ...ops,
     urlOf(doc) {
       return urlFor({ url: def.url, home: def.home }, doc);

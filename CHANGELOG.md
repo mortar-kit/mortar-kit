@@ -6,6 +6,18 @@ an existing site from building or starting.
 
 ## Unreleased
 
+### Security
+
+- The content server's `get` and `list` no longer hand private data to
+  visitors. Fields marked `private: true` (on a collection or a brick)
+  come back at their defaults unless an editor is signed in, and visitors
+  can't filter or sort by them. Before, anyone could read them, such as a
+  contact form's "Send to" address, with one request.
+- `defineCollection({ private: true })` keeps a whole collection to
+  editors: `list` answers `[]` and `get` null to everyone else. Mark the
+  collection `allowMembers` reads (`members`) private, or visitors can
+  list your editors' addresses and roles.
+
 ### Fixed
 
 - In a build, `createRender` links the CSS of the app tree that the client
