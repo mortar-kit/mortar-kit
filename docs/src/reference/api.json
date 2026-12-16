@@ -1286,6 +1286,13 @@
           "doc": "The session cookie's name. Default `mortar_session`."
         },
         {
+          "name": "sessions",
+          "optional": true,
+          "readonly": false,
+          "type": "ContentStore",
+          "doc": "Where to remember sign-outs, so signing out ends every session of that\nperson (a copied cookie too), not just the cookie in that browser:\none small record per person who signed out, under\n`mortar-auth-sessions`, read on each guarded request. Any ContentStore\nworks (`authFromEnv` uses its `store`). Without it, sessions are\npurely the signed cookie and last until `maxAge`."
+        },
+        {
           "name": "baseUrl",
           "optional": true,
           "readonly": false,
@@ -1297,7 +1304,7 @@
           "optional": true,
           "readonly": false,
           "type": "ContentStore",
-          "doc": "Keeps pending email sign-ins. Without it there is no email sign-in.\nWith the JSON-file store, use a folder outside your content and git\n(`createJsonFileStore({ dir: '.data' })`)."
+          "doc": "Keeps pending email sign-ins and sign-outs (`sessions`, unless given).\nWithout it there is no email sign-in, and signing out only clears\nthat browser's cookie.\nWith the JSON-file store, use a folder outside your content and git\n(`createJsonFileStore({ dir: '.data' })`)."
         },
         {
           "name": "mailer",
@@ -1332,7 +1339,7 @@
           "optional": true,
           "readonly": false,
           "type": "boolean",
-          "doc": "Development mode: a fixed secret, `admin@example.com` as the admin\nand emails printed to the console when nothing else is set. Default\nVite's `import.meta.env.DEV`, so a production build never falls back."
+          "doc": "Development mode: a random secret (new each time the server process\nstarts, so nobody can forge a session), `admin@example.com` as the admin\nand emails printed to the console when nothing else is set. Default\nVite's `import.meta.env.DEV`, so a production build never falls back."
         }
       ]
     },
@@ -1569,6 +1576,13 @@
           "readonly": false,
           "type": "string",
           "doc": "The session cookie's name. Default `mortar_session`."
+        },
+        {
+          "name": "sessions",
+          "optional": true,
+          "readonly": false,
+          "type": "ContentStore",
+          "doc": "Where to remember sign-outs, so signing out ends every session of that\nperson (a copied cookie too), not just the cookie in that browser:\none small record per person who signed out, under\n`mortar-auth-sessions`, read on each guarded request. Any ContentStore\nworks (`authFromEnv` uses its `store`). Without it, sessions are\npurely the signed cookie and last until `maxAge`."
         },
         {
           "name": "baseUrl",
@@ -2210,6 +2224,14 @@
           "doc": "A keyed hash (hex) of `value`: what to store instead of a one-time token or code."
         }
       ]
+    },
+    {
+      "name": "SESSIONS_COLLECTION",
+      "module": "@mortar-kit/auth",
+      "deprecated": false,
+      "kind": "variable",
+      "summary": "The reserved collection `createAuth` keeps sign-outs in (with `sessions`).",
+      "signature": "const SESSIONS_COLLECTION: \"mortar-auth-sessions\""
     },
     {
       "name": "ActionContext",

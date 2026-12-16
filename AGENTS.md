@@ -173,8 +173,13 @@ further construction puns).
   dev, so links never take their host from the request's Host header);
   `MORTAR_ADMINS` gets in alongside a
   given `authorize`, which is asked first); its dev fallbacks (secret, admin,
-  console mailer) apply only under Vite's `import.meta.env.DEV`. Sessions are a stateless HMAC-signed cookie (Web Crypto;
-  `secret` may be an array to rotate). Email sends a code and a link in one
+  console mailer) apply only under Vite's `import.meta.env.DEV` (the dev
+  secret is random per process, kept on globalThis across hot reloads). Sessions are an HMAC-signed cookie (Web Crypto;
+  `secret` may be an array to rotate) carrying `iat`; with `sessions` (a
+  ContentStore; `authFromEnv` passes its `store`) sign-out records the
+  time under `mortar-auth-sessions` and every older session of that
+  person is refused. The email method sends without awaiting the mailer
+  (same timing for allowed and unknown addresses). Email sends a code and a link in one
   message through a `Mailer` (`consoleMailer()` for dev, `resendMailer()`
   optional, any provider in a few lines); pending sign-ins are
   hashes in a ContentStore under `mortar-auth-tokens`; tries are counted

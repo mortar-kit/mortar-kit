@@ -31,6 +31,18 @@ an existing site from building or starting.
   (the one the proxy added), else `X-Real-IP`, as the new
   `clientAddress(request)` does. It took the first entry, which the client
   sets itself, so the limit could be dodged.
+- Signing out ends every session of that person, a copied cookie too,
+  when `createAuth` has a `sessions` store (`authFromEnv` uses its
+  `store`). Before, sessions were only the signed cookie, so one copied
+  before sign-out kept working for 14 days. Sessions now carry `iat`;
+  older cookies stay valid until their person signs out.
+- In development, `authFromEnv` without `MORTAR_AUTH_SECRET` signs with a
+  random secret, not a published one, so a reachable dev server doesn't
+  accept forged sessions. Restarting the dev server signs you out.
+- The email method answers before the mailer does, so how long a request
+  takes no longer tells which addresses may sign in. A failed email is
+  logged and its sign-in dropped, and the page no longer shows `failed`
+  for it.
 - `returnTo` refuses whitespace and control characters: a tab made
   `/<tab>/evil.example` pass as a path, and browsers then followed it to
   another site after signing in.
