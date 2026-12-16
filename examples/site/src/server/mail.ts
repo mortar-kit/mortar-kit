@@ -8,7 +8,7 @@
 // - RESEND_API_KEY / MORTAR_EMAIL_FROM: send through Resend (the same
 //   settings as sign-in emails). Without them, development prints each
 //   message to the server console.
-import { consoleMailer, createLimiter, resendMailer, type Mailer } from '@mortar-kit/auth';
+import { clientAddress, consoleMailer, createLimiter, resendMailer, type Mailer } from '@mortar-kit/auth';
 import type { ActionContext } from '@mortar-kit/core';
 
 const dev = import.meta.env.DEV;
@@ -29,11 +29,10 @@ const limiter = createLimiter(10, 10 * 60 * 1000);
 
 /**
  * True when this request's client has posted too many forms lately. Keyed
- * by the proxy's X-Forwarded-For (or X-Real-IP); without either, posts
- * aren't limited.
+ * by `clientAddress` (the proxy's X-Forwarded-For entry, or X-Real-IP);
+ * without either, posts aren't limited.
  */
 export function overLimit(request: Request | undefined): boolean {
-  const forwarded = request?.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
-  const client = forwarded || request?.headers.get('x-real-ip')?.trim();
+  const client = request && clientAddress(request);
   return client ? limiter(client) > 0 : false;
 }

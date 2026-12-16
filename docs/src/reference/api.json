@@ -634,7 +634,7 @@
           "optional": true,
           "readonly": false,
           "type": "string",
-          "doc": "Why the last attempt failed: `denied`, `expired`, `invalid`, `invalid-email` or `failed`."
+          "doc": "Why the last attempt failed: `denied`, `expired`, `invalid`, `invalid-email`, `locked` or `failed`."
         },
         {
           "name": "method",
@@ -1199,14 +1199,14 @@
       "deprecated": false,
       "kind": "type",
       "summary": "Why a sign-in failed: the `error` parameter of the sign-in page.",
-      "signature": "type AuthError = \"denied\" | \"expired\" | \"invalid\" | \"invalid-email\" | \"failed\""
+      "signature": "type AuthError = \"denied\" | \"expired\" | \"invalid\" | \"invalid-email\" | \"locked\" | \"failed\""
     },
     {
       "name": "authFromEnv",
       "module": "@mortar-kit/auth",
       "deprecated": false,
       "kind": "function",
-      "summary": "`createAuth` set up from the environment: the secret, who may sign in,\nGoogle when its client is configured, and email sign-in through Resend\n(or your `mailer`). Throws at startup when production is missing a\nsecret, an admin list or every sign-in method. `MORTAR_ADMINS` may always\nsign in, as well as whoever a given `authorize` accepts (asked first).",
+      "summary": "`createAuth` set up from the environment: the secret, who may sign in,\nGoogle when its client is configured, and email sign-in through Resend\n(or your `mailer`). Throws at startup when production is missing a\nsecret, an admin list or every sign-in method, or has email sign-in\nwithout `MORTAR_BASE_URL` (its links would take their host from the request). `MORTAR_ADMINS` may always\nsign in, as well as whoever a given `authorize` accepts (asked first).",
       "signature": "function authFromEnv<User = EmailUser>(options?: AuthFromEnvOptions<User>): Auth<User>",
       "params": [
         {
@@ -1286,18 +1286,25 @@
           "doc": "The session cookie's name. Default `mortar_session`."
         },
         {
+          "name": "sessions",
+          "optional": true,
+          "readonly": false,
+          "type": "ContentStore",
+          "doc": "Where to remember sign-outs, so signing out ends every session of that\nperson (a copied cookie too), not just the cookie in that browser:\none small record per person who signed out, under\n`mortar-auth-sessions`, read on each guarded request. Any ContentStore\nworks (`authFromEnv` uses its `store`). Without it, sessions are\npurely the signed cookie and last until `maxAge`."
+        },
+        {
           "name": "baseUrl",
           "optional": true,
           "readonly": false,
           "type": "string",
-          "doc": "The site's public origin, e.g. `https://example.com`: OAuth redirect\nURIs, email links and the same-origin check use it. Set it behind a\nproxy, where the request's own URL may be `http://localhost:3000`.\nDefault: the origin of each request."
+          "doc": "The site's public origin, e.g. `https://example.com`: OAuth redirect\nURIs, email links and the same-origin check use it. Set it in\nproduction: without it each request's own origin is used, which comes\nfrom its Host header, so a client could have an emailed link point at\nanother host (`authFromEnv` refuses email sign-in without it outside\ndevelopment). Behind a proxy the request's URL may also be\n`http://localhost:3000`. Default: the origin of each request."
         },
         {
           "name": "store",
           "optional": true,
           "readonly": false,
           "type": "ContentStore",
-          "doc": "Keeps pending email sign-ins. Without it there is no email sign-in.\nWith the JSON-file store, use a folder outside your content and git\n(`createJsonFileStore({ dir: '.data' })`)."
+          "doc": "Keeps pending email sign-ins and sign-outs (`sessions`, unless given).\nWithout it there is no email sign-in, and signing out only clears\nthat browser's cookie.\nWith the JSON-file store, use a folder outside your content and git\n(`createJsonFileStore({ dir: '.data' })`)."
         },
         {
           "name": "mailer",
@@ -1332,7 +1339,7 @@
           "optional": true,
           "readonly": false,
           "type": "boolean",
-          "doc": "Development mode: a fixed secret, `admin@example.com` as the admin\nand emails printed to the console when nothing else is set. Default\nVite's `import.meta.env.DEV`, so a production build never falls back."
+          "doc": "Development mode: a random secret (new each time the server process\nstarts, so nobody can forge a session), `admin@example.com` as the admin\nand emails printed to the console when nothing else is set. Default\nVite's `import.meta.env.DEV`, so a production build never falls back."
         }
       ]
     },
@@ -1571,11 +1578,18 @@
           "doc": "The session cookie's name. Default `mortar_session`."
         },
         {
+          "name": "sessions",
+          "optional": true,
+          "readonly": false,
+          "type": "ContentStore",
+          "doc": "Where to remember sign-outs, so signing out ends every session of that\nperson (a copied cookie too), not just the cookie in that browser:\none small record per person who signed out, under\n`mortar-auth-sessions`, read on each guarded request. Any ContentStore\nworks (`authFromEnv` uses its `store`). Without it, sessions are\npurely the signed cookie and last until `maxAge`."
+        },
+        {
           "name": "baseUrl",
           "optional": true,
           "readonly": false,
           "type": "string",
-          "doc": "The site's public origin, e.g. `https://example.com`: OAuth redirect\nURIs, email links and the same-origin check use it. Set it behind a\nproxy, where the request's own URL may be `http://localhost:3000`.\nDefault: the origin of each request."
+          "doc": "The site's public origin, e.g. `https://example.com`: OAuth redirect\nURIs, email links and the same-origin check use it. Set it in\nproduction: without it each request's own origin is used, which comes\nfrom its Host header, so a client could have an emailed link point at\nanother host (`authFromEnv` refuses email sign-in without it outside\ndevelopment). Behind a proxy the request's URL may also be\n`http://localhost:3000`. Default: the origin of each request."
         }
       ]
     },
@@ -1626,6 +1640,24 @@
           "doc": "Path to go to after signing in, if the method carried one through; `ctx.returnTo` otherwise."
         }
       ]
+    },
+    {
+      "name": "clientAddress",
+      "module": "@mortar-kit/auth",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "The client's address as the proxy in front of the server reports it:\nthe last `X-Forwarded-For` entry (the one the nearest proxy added;\nearlier ones come from the client and can be anything), else `X-Real-IP`.\nUndefined without either. Only meaningful behind a proxy that sets one\nof them: without one, the client sends whatever it likes.",
+      "signature": "function clientAddress(request: Request): string | undefined",
+      "params": [
+        {
+          "name": "request",
+          "type": "Request",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "string | undefined",
+      "examples": []
     },
     {
       "name": "consoleMailer",
@@ -2072,7 +2104,7 @@
           "optional": true,
           "readonly": false,
           "type": "(request: Request) => string | undefined",
-          "doc": "Who a request is from, for the rate limit; undefined means not\nlimited. Default: the first address in `X-Forwarded-For`, else\n`X-Real-IP`, which a proxy in front of the server sets. Without a\nproxy, a Fetch Request doesn't carry the client's address: pass your\nown (a shared bucket for everyone would let one client lock every\neditor out)."
+          "doc": "Who a request is from, for the rate limit; undefined means not\nlimited. Default `clientAddress`: the last address in\n`X-Forwarded-For` (the one the proxy in front of the server added; the\nfirst is the client's own claim), else `X-Real-IP`. Behind several proxies, pass your\nown (e.g. the entry your outermost proxy added). Without a\nproxy, a Fetch Request doesn't carry the client's address: pass your\nown (a shared bucket for everyone would let one client lock every\neditor out)."
         },
         {
           "name": "csp",
@@ -2192,6 +2224,14 @@
           "doc": "A keyed hash (hex) of `value`: what to store instead of a one-time token or code."
         }
       ]
+    },
+    {
+      "name": "SESSIONS_COLLECTION",
+      "module": "@mortar-kit/auth",
+      "deprecated": false,
+      "kind": "variable",
+      "summary": "The reserved collection `createAuth` keeps sign-outs in (with `sessions`).",
+      "signature": "const SESSIONS_COLLECTION: \"mortar-auth-sessions\""
     },
     {
       "name": "ActionContext",

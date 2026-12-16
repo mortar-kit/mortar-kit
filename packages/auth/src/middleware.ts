@@ -36,8 +36,10 @@ export interface MiddlewareOptions {
   rateLimit?: { max: number; window: number } | false;
   /**
    * Who a request is from, for the rate limit; undefined means not
-   * limited. Default: the first address in `X-Forwarded-For`, else
-   * `X-Real-IP`, which a proxy in front of the server sets. Without a
+   * limited. Default `clientAddress`: the last address in
+   * `X-Forwarded-For` (the one the proxy in front of the server added; the
+   * first is the client's own claim), else `X-Real-IP`. Behind several proxies, pass your
+   * own (e.g. the entry your outermost proxy added). Without a
    * proxy, a Fetch Request doesn't carry the client's address: pass your
    * own (a shared bucket for everyone would let one client lock every
    * editor out).
@@ -193,10 +195,19 @@ function withoutNulls(record: Record<string, string | null>): Record<string, str
   return Object.fromEntries(Object.entries(record).filter((entry): entry is [string, string] => entry[1] !== null));
 }
 
-function defaultClientKey(request: Request): string | undefined {
-  const forwarded = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
+/**
+ * The client's address as the proxy in front of the server reports it:
+ * the last `X-Forwarded-For` entry (the one the nearest proxy added;
+ * earlier ones come from the client and can be anything), else `X-Real-IP`.
+ * Undefined without either. Only meaningful behind a proxy that sets one
+ * of them: without one, the client sends whatever it likes.
+ */
+export function clientAddress(request: Request): string | undefined {
+  const forwarded = request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim();
   return forwarded || request.headers.get('x-real-ip')?.trim() || undefined;
 }
+
+const defaultClientKey = clientAddress;
 
 /** 16 random bytes, base64. */
 function randomNonce(): string {

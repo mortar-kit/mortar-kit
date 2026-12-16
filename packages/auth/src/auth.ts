@@ -5,7 +5,12 @@
 // guarded request, so taking someone's access away works at once.
 // Framework-neutral: everything is a Fetch `Request` in, a `Response` out,
 // so it fits any middleware (the example uses `start.middleware`).
+import type { ContentStore } from '@mortar-kit/core';
+
 import { createSealer, type Sealer } from './seal.ts';
+
+/** The reserved collection `createAuth` keeps sign-outs in (with `sessions`). */
+export const SESSIONS_COLLECTION = 'mortar-auth-sessions';
 
 /** Who a sign-in method says someone is. */
 export interface Identity {
@@ -26,7 +31,7 @@ export interface AuthorizeInput {
 }
 
 /** Why a sign-in failed: the `error` parameter of the sign-in page. */
-export type AuthError = 'denied' | 'expired' | 'invalid' | 'invalid-email' | 'failed';
+export type AuthError = 'denied' | 'expired' | 'invalid' | 'invalid-email' | 'locked' | 'failed';
 
 /** A sign-in method, as the sign-in page lists it. Plain JSON, so it can cross a server function. */
 export interface AuthMethodInfo {
@@ -118,10 +123,22 @@ export interface AuthOptions<User> {
   /** The session cookie's name. Default `mortar_session`. */
   cookieName?: string;
   /**
+   * Where to remember sign-outs, so signing out ends every session of that
+   * person (a copied cookie too), not just the cookie in that browser:
+   * one small record per person who signed out, under
+   * `mortar-auth-sessions`, read on each guarded request. Any ContentStore
+   * works (`authFromEnv` uses its `store`). Without it, sessions are
+   * purely the signed cookie and last until `maxAge`.
+   */
+  sessions?: ContentStore;
+  /**
    * The site's public origin, e.g. `https://example.com`: OAuth redirect
-   * URIs, email links and the same-origin check use it. Set it behind a
-   * proxy, where the request's own URL may be `http://localhost:3000`.
-   * Default: the origin of each request.
+   * URIs, email links and the same-origin check use it. Set it in
+   * production: without it each request's own origin is used, which comes
+   * from its Host header, so a client could have an emailed link point at
+   * another host (`authFromEnv` refuses email sign-in without it outside
+   * development). Behind a proxy the request's URL may also be
+   * `http://localhost:3000`. Default: the origin of each request.
    */
   baseUrl?: string;
 }
@@ -208,10 +225,17 @@ export function createAuth<User>(options: AuthOptions<User>): Auth<User> {
     return new Response(null, { status: 303, headers });
   };
 
-  /** A path on this site to come back to, never somewhere else (`//evil.com`) or the auth pages themselves. */
+  /**
+   * A path on this site to come back to, never somewhere else (`//evil.com`,
+   * or `/<tab>/evil.com`, which browsers read as `//evil.com`) or the auth
+   * pages themselves.
+   */
   const safeReturn = (value: unknown): string => {
-    if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return home;
-    const path = clean(new URL(value, 'http://x').pathname);
+    // oxlint-disable-next-line no-control-regex -- control characters are what this refuses.
+    if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || /[\\\s\u0000-\u001f\u007f]/.test(value)) return home;
+    const url = new URL(value, 'http://x');
+    if (url.origin !== 'http://x') return home;
+    const path = clean(url.pathname);
     return under(path, basePath) || under(path, signInPath) ? home : value;
   };
 
@@ -232,13 +256,32 @@ export function createAuth<User>(options: AuthOptions<User>): Auth<User> {
 
   const authorize = async (identity: Identity, request: Request) => (await options.authorize({ identity, request })) ?? null;
 
+  const sessions = options.sessions;
+  const sessionSlug = async (email: string) => (await sealer.hash(`session:${email}`)).slice(0, 40);
+  /** When this person last signed out (ms), or 0. */
+  const signedOutAt = async (email: string): Promise<number> => {
+    if (!sessions) return 0;
+    const raw = (await sessions.get(SESSIONS_COLLECTION, await sessionSlug(email))) as { fields?: { signedOutAt?: unknown } } | undefined;
+    return Number(raw?.fields?.signedOutAt) || 0;
+  };
+  /** The session cookie's contents, if it is valid and was issued after its person last signed out. */
+  const session = async (request: Request): Promise<Identity | null> => {
+    const token = readCookies(request).get(cookieName);
+    const value = token ? await sealer.open(token) : null;
+    const identity = asIdentity(value);
+    if (!identity) return null;
+    const out = await signedOutAt(identity.email);
+    // Cookies from before `iat` existed count as issued at 0: valid until their person signs out.
+    const issued = Number((value as { iat?: unknown }).iat) || 0;
+    return out === 0 || issued > out ? identity : null;
+  };
+
   const cached = new WeakMap<Request, Promise<User | null>>();
   const user = (request: Request): Promise<User | null> => {
     let found = cached.get(request);
     if (!found) {
       found = (async () => {
-        const token = readCookies(request).get(cookieName);
-        const identity = token ? asIdentity(await sealer.open(token)) : null;
+        const identity = await session(request);
         return identity ? authorize(identity, request) : null;
       })();
       cached.set(request, found);
@@ -267,9 +310,10 @@ export function createAuth<User>(options: AuthOptions<User>): Auth<User> {
   const signIn = async (request: Request, method: AuthMethod, ctx: AuthMethodContext, success: AuthSuccess) => {
     const identity: Identity = { ...success.identity, email: success.identity.email.toLowerCase(), method: method.id };
     if ((await authorize(identity, request)) === null) return ctx.fail('denied');
-    const session = await sealer.seal(identity, maxAge);
+    // `iat` (issued at, ms): a sign-out ends the sessions issued before it.
+    const sealed = await sealer.seal({ ...identity, iat: Date.now() }, maxAge);
     return redirect(safeReturn(success.returnTo ?? ctx.returnTo), [
-      cookie(request, cookieName, session, '/', maxAge),
+      cookie(request, cookieName, sealed, '/', maxAge),
       // The method's own state (e.g. OAuth's) is done with.
       ctx.setCookie('', 0),
     ]);
@@ -279,6 +323,12 @@ export function createAuth<User>(options: AuthOptions<User>): Auth<User> {
     if (!isRead(request) && !sameOrigin(request)) return new Response('Cross-site request refused', { status: 403 });
     if (rest === '/sign-out') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405, headers: { allow: 'POST' } });
+      // Ends every session of this person, not only this browser's cookie.
+      const identity = sessions ? await session(request) : null;
+      if (identity && sessions) {
+        const slug = await sessionSlug(identity.email);
+        await sessions.put(SESSIONS_COLLECTION, { id: slug, slug, fields: { signedOutAt: Date.now() } });
+      }
       return redirect(signInUrl(request), [cookie(request, cookieName, '', '/', 0)]);
     }
     const match = /^\/([a-z0-9-]+)(\/callback)?$/.exec(rest);

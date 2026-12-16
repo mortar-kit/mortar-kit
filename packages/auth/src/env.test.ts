@@ -27,9 +27,18 @@ describe('authFromEnv', () => {
         GOOGLE_CLIENT_SECRET: 'shh',
         RESEND_API_KEY: 're_test',
         MORTAR_EMAIL_FROM: 'Site <admin@example.com>',
+        MORTAR_BASE_URL: 'https://site.test',
       },
     });
     expect(auth.methods.map((m) => m.id)).toEqual(['google', 'email']);
+  });
+
+  it('refuses email sign-in in production without MORTAR_BASE_URL', () => {
+    const env = { MORTAR_AUTH_SECRET: SECRET, MORTAR_ADMINS: 'ada@example.com' };
+    const mailer = { send: async () => {} };
+    expect(() => authFromEnv({ dev: false, store: createMemoryStore(), mailer, env })).toThrow(/MORTAR_BASE_URL/);
+    expect(() => authFromEnv({ dev: false, store: createMemoryStore(), mailer, env, baseUrl: 'https://site.test' })).not.toThrow();
+    expect(() => authFromEnv({ dev: true, store: createMemoryStore(), mailer, env })).not.toThrow();
   });
 
   it('falls back to a dev secret, admin and console mailer in development', async () => {
@@ -55,14 +64,14 @@ describe('authFromEnv', () => {
 
   it('lets options win over the environment', async () => {
     const authorize = vi.fn(() => ({ id: 1 }));
-    const auth = authFromEnv({ dev: false, secret: SECRET, authorize, mailer: { send: async () => {} }, store: createMemoryStore(), env: {} });
+    const auth = authFromEnv({ dev: false, secret: SECRET, authorize, mailer: { send: async () => {} }, store: createMemoryStore(), env: { MORTAR_BASE_URL: 'https://site.test' } });
     expect(auth.methods.map((m) => m.id)).toEqual(['email']);
     expect(await auth.user(new Request('http://site.test/'))).toBeNull();
   });
 
   it('lets MORTAR_ADMINS in as well as whoever authorize accepts', async () => {
     const authorize = vi.fn(({ identity }: AuthorizeInput) => (identity.email === 'bo@example.com' ? { email: identity.email, role: 'editor' } : null));
-    const auth = authFromEnv({ dev: false, authorize, store: createMemoryStore(), mailer: { send: async () => {} }, env: { MORTAR_AUTH_SECRET: SECRET, MORTAR_ADMINS: 'ada@example.com' } });
+    const auth = authFromEnv({ dev: false, authorize, store: createMemoryStore(), mailer: { send: async () => {} }, env: { MORTAR_AUTH_SECRET: SECRET, MORTAR_ADMINS: 'ada@example.com', MORTAR_BASE_URL: 'https://site.test' } });
     const sealer = createSealer(SECRET);
     const as = async (email: string) => {
       const session = await sealer.seal({ email, method: 'email' }, 60);
@@ -74,9 +83,26 @@ describe('authFromEnv', () => {
   });
 
   it('uses only authorize without MORTAR_ADMINS, even in development', async () => {
-    const auth = authFromEnv({ dev: true, authorize: () => null, store: createMemoryStore(), env: {} });
-    const session = await createSealer('development-only-secret-do-not-use-in-production').seal({ email: 'admin@example.com', method: 'email' }, 60);
+    const auth = authFromEnv({ dev: true, authorize: () => null, store: createMemoryStore(), env: { MORTAR_AUTH_SECRET: SECRET } });
+    const session = await createSealer(SECRET).seal({ email: 'admin@example.com', method: 'email' }, 60);
     expect(await auth.user(new Request('http://site.test/admin', { headers: { cookie: `mortar_session=${session}` } }))).toBeNull();
+  });
+
+  it("signs development sessions with a random secret nobody can forge with, kept across reloads", async () => {
+    const request = (cookie: string) => new Request('http://site.test/admin', { headers: { cookie: `mortar_session=${cookie}` } });
+    const forged = await createSealer('development-only-secret-do-not-use-in-production').seal({ email: 'admin@example.com', method: 'email' }, 60);
+    const auth = authFromEnv({ dev: true, store: createMemoryStore(), env: {} });
+    expect(await auth.user(request(forged))).toBeNull();
+    // A real dev sign-in still works after the module is set up again (a hot reload).
+    const s = createMemoryStore();
+    const sent: string[] = [];
+    const first = authFromEnv({ dev: true, store: s, mailer: { send: async (m) => void sent.push(m.text) }, env: {} });
+    await first.handle(new Request('http://site.test/admin/auth/email', { method: 'POST', headers: { origin: 'http://site.test', 'content-type': 'application/x-www-form-urlencoded' }, body: 'email=admin%40example.com' }));
+    const code = /is (\d{6})/.exec(sent[0]!)![1]!;
+    const signedIn = await first.handle(new Request('http://site.test/admin/auth/email/callback', { method: 'POST', headers: { origin: 'http://site.test', 'content-type': 'application/x-www-form-urlencoded' }, body: `email=admin%40example.com&code=${code}` }));
+    const cookie = signedIn!.headers.getSetCookie()[0]!.split(';')[0]!.slice('mortar_session='.length);
+    const second = authFromEnv({ dev: true, store: createMemoryStore(), env: {} });
+    expect(await second.user(request(cookie))).toEqual({ email: 'admin@example.com' });
   });
 });
 
