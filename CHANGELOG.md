@@ -6,6 +6,15 @@ an existing site from building or starting.
 
 ## Unreleased
 
+## 0.4.0 (2026-12-16)
+
+This release fixes eight security issues found in a review of sign-in and
+the content server. Upgrade every site.
+
+> **Before you deploy:** production sites with email sign-in through
+> `authFromEnv` must set `MORTAR_BASE_URL` (e.g. `https://example.com`),
+> or the server refuses to start. See **Upgrading** below.
+
 ### Security
 
 - The content server's `get` and `list` no longer hand private data to
@@ -52,6 +61,9 @@ an existing site from building or starting.
 - Production sites with email sign-in through `authFromEnv` must set
   `MORTAR_BASE_URL` (e.g. `https://example.com`), or the server refuses to
   start. With `createAuth` directly, pass `baseUrl`.
+- If a site signs in with `allowMembers`, add `private: true` to the
+  collection it reads (e.g. `members`), or visitors can still list your
+  editors' addresses and roles.
 - If a proxy in front of your site sets only `X-Real-IP` and passes the
   client's own `X-Forwarded-For` through, pass `clientKey` to
   `createMiddleware`.
