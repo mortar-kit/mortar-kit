@@ -2,6 +2,7 @@
 // it out of client code: import it from middleware and server functions.
 export {
   createAuth,
+  SESSIONS_COLLECTION,
   type Auth,
   type AuthError,
   type AuthMethod,
