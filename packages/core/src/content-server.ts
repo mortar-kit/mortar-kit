@@ -8,14 +8,17 @@ import { getRequestEvent, respond } from '@solidjs/web';
 import { configureServerFunctionsServer } from '@solidjs/web/server-functions/server';
 
 import type { Asset, AssetDetails, AssetFolder } from './assets.ts';
+import type { AnyCollection } from './collection.ts';
 import type { Doc, DocRef, DocSummary } from './doc.ts';
+import type { Fields } from './fields.ts';
+import { isPrivateField, listsByPrivateField, publicDoc } from './private.ts';
 import type { Content, FolderResult, ListOptions, RemoveResult, SaveResult, UpdateAssetResult, UploadResult } from './store.ts';
 
 /** The content functions an app's "use server" module exports, by these names, for `contentClient`. */
 export interface ContentServer {
-  /** Documents of a collection, without their bodies. */
+  /** Documents of a collection, without their bodies. Private fields are at their defaults (private collections empty) unless an editor is signed in. */
   list(collection: string, options?: ListOptions): Promise<DocSummary[]>;
-  /** One document, or null. */
+  /** One document, or null. Private fields are at their defaults (private collections: null) unless an editor is signed in. */
   get(collection: string, ref: DocRef): Promise<Doc | null>;
   /** Validates and stores a document (signed-in only). */
   save(collection: string, doc: Doc): Promise<SaveResult>;
@@ -73,9 +76,11 @@ export interface ContentServerOptions<User = unknown> {
   /**
    * Who may write: `auth.require(request)` resolves for a signed-in editor
    * and throws a Response otherwise (`createAuth` from `@mortar-kit/auth`).
-   * `false` leaves writes open to anyone: only for local experiments.
+   * Reads use it too: only a signed-in editor (`auth.user`, else
+   * `require`) gets private fields and private collections. `false` leaves
+   * writes and private data open to anyone: only for local experiments.
    */
-  auth: { require(request: Request): Promise<User> } | false;
+  auth: { require(request: Request): Promise<User>; user?(request: Request): Promise<User | null> } | false;
   /**
    * Which writes a signed-in editor may make, after `auth` let them in:
    * false refuses the write with a 403 ("Not allowed"), which the admin
@@ -151,7 +156,34 @@ export function createContentServer<User = unknown>(options: ContentServerOption
       }
       return respond(await fn(...args), { revalidate: '' }) as R;
     };
+  /** Whether this request is a signed-in editor's: they read private data, everyone else doesn't. */
+  const isEditor = async (): Promise<boolean> => {
+    const auth = options.auth;
+    if (auth === false) return true;
+    const event = getRequestEvent();
+    if (!event) return false;
+    if (auth.user) return (await auth.user(event.request)) !== null;
+    try {
+      await auth.require(event.request);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  /** Whether a collection holds anything private: the collection itself, or a private field of it or of a brick its body may use. */
+  const holdsPrivate = new Map<string, boolean>();
+  const hasPrivate = (c: AnyCollection) => {
+    let found = holdsPrivate.get(c.name);
+    if (found === undefined) {
+      const anyPrivate = (schema: Fields) => Object.keys(schema).some((key) => isPrivateField(schema, key));
+      found = c.private || anyPrivate(c.fields) || (c.body && (content.bricks ?? []).some((b) => anyPrivate(b.schema as Fields)));
+      holdsPrivate.set(c.name, found);
+    }
+    return found;
+  };
+  const collectionNamed = (name: string) => content.collections?.find((c) => c.name === name);
   const none = () => ({});
+
   const needAssets = () => {
     if (!assets) throw new Error('Mortar: this content has no blob store (createContent({ blobs }))');
     return assets;
@@ -163,8 +195,24 @@ export function createContentServer<User = unknown>(options: ContentServerOption
   };
 
   return {
-    list: async (collection, listOptions) => (listOptions === undefined || listOptions === null ? content.list(collection) : content.list(collection, listOptions)),
-    get: async (collection, ref) => content.get(collection, ref),
+    list: async (collection, listOptions) => {
+      const c = collectionNamed(collection);
+      const editor = c && hasPrivate(c) ? await isEditor() : true;
+      if (c && !editor) {
+        if (c.private) return [];
+        // Filtering or sorting by a private field would tell its values.
+        if (listsByPrivateField(c, listOptions)) throw new Error(`Mortar: ${c.label} can't be listed by a private field`);
+      }
+      const docs = await (listOptions === undefined || listOptions === null ? content.list(collection) : content.list(collection, listOptions));
+      return editor || !c ? docs : docs.map((doc) => publicDoc(c, content.bricks ?? [], doc));
+    },
+    get: async (collection, ref) => {
+      const c = collectionNamed(collection);
+      const editor = c && hasPrivate(c) ? await isEditor() : true;
+      if (c?.private && !editor) return null;
+      const doc = await content.get(collection, ref);
+      return editor || !c || !doc ? doc : publicDoc(c, content.bricks ?? [], doc);
+    },
     save: write(
       'save',
       ([collection, doc]) => ({ collection, id: doc?.id, doc }),

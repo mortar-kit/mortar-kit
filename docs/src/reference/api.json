@@ -1093,7 +1093,7 @@
       ],
       "returns": "(input: AuthorizeInput) => Promise<MemberUser<Field> | null>",
       "examples": [
-        "```ts\nexport const members = defineCollection({\n  name: 'members',\n  label: 'Members',\n  fields: { email: fields.text({ label: 'Email', required: true }), name: fields.text({ label: 'Name' }) },\n});\ncreateAuth({ methods, secret, authorize: allowMembers({ content, collection: 'members' }) });\n\n// With roles: the user gets the member's `role` too.\nauthorize: allowMembers({ content, collection: 'members', fields: ['role'] }),\n```"
+        "```ts\nexport const members = defineCollection({\n  name: 'members',\n  label: 'Members',\n  private: true, // visitors can't list it\n  fields: { email: fields.text({ label: 'Email', required: true }), name: fields.text({ label: 'Name' }) },\n});\ncreateAuth({ methods, secret, authorize: allowMembers({ content, collection: 'members' }) });\n\n// With roles: the user gets the member's `role` too.\nauthorize: allowMembers({ content, collection: 'members', fields: ['role'] }),\n```"
       ]
     },
     {
@@ -3095,6 +3095,13 @@
           "doc": "Who may change its documents (see `CollectionDefinition.canWrite`)."
         },
         {
+          "name": "private",
+          "optional": false,
+          "readonly": true,
+          "type": "boolean",
+          "doc": "Whether only editors read its documents (see `CollectionDefinition.private`)."
+        },
+        {
           "name": "urlOf",
           "optional": false,
           "readonly": false,
@@ -3201,6 +3208,13 @@
           "readonly": false,
           "type": "(write: CollectionWrite<F>) => boolean | Promise<boolean>",
           "doc": "Who may change this collection's documents, checked by\n`createContentServer` after its own `canWrite` (both must allow):\nfalse refuses the write with a 403. Gets the user, the document as\nstored and, for a save, the one sent, so a rule can be scoped to the\ndocument (only the projects someone belongs to)."
+        },
+        {
+          "name": "private",
+          "optional": true,
+          "readonly": false,
+          "type": "boolean",
+          "doc": "Documents only editors read, such as the `members` that `allowMembers`\nchecks: `createContentServer`'s `list` and `get` answer `[]` and null\nto anyone not signed in. Server code reading `createContent` directly\nstill sees them. A private collection has no `url`. Default false."
         }
       ]
     },
@@ -3302,6 +3316,13 @@
           "readonly": true,
           "type": "readonly AnyCollection[]",
           "doc": "The collections it serves (`createContent` sets it), for `createContentServer` to find each one's `canWrite`."
+        },
+        {
+          "name": "bricks",
+          "optional": true,
+          "readonly": true,
+          "type": "readonly AnyBrick[]",
+          "doc": "The bricks its bodies use (`createContent` sets it), for `createContentServer` to find each entry's private fields."
         },
         {
           "name": "save",
@@ -3536,14 +3557,14 @@
           "optional": false,
           "readonly": false,
           "type": "(collection: string, options?: ListOptions) => Promise<DocSummary[]>",
-          "doc": "Documents of a collection, without their bodies."
+          "doc": "Documents of a collection, without their bodies. Private fields are at their defaults (private collections empty) unless an editor is signed in."
         },
         {
           "name": "get",
           "optional": false,
           "readonly": false,
           "type": "(collection: string, ref: DocRef) => Promise<Doc<Record<string, unknown>> | null>",
-          "doc": "One document, or null."
+          "doc": "One document, or null. Private fields are at their defaults (private collections: null) unless an editor is signed in."
         },
         {
           "name": "save",
@@ -5639,8 +5660,8 @@
           "name": "auth",
           "optional": false,
           "readonly": false,
-          "type": "false | { require: any }",
-          "doc": "Who may write: `auth.require(request)` resolves for a signed-in editor\nand throws a Response otherwise (`createAuth` from `@mortar-kit/auth`).\n`false` leaves writes open to anyone: only for local experiments."
+          "type": "false | { require: any; user?: any }",
+          "doc": "Who may write: `auth.require(request)` resolves for a signed-in editor\nand throws a Response otherwise (`createAuth` from `@mortar-kit/auth`).\nReads use it too: only a signed-in editor (`auth.user`, else\n`require`) gets private fields and private collections. `false` leaves\nwrites and private data open to anyone: only for local experiments."
         },
         {
           "name": "canWrite",

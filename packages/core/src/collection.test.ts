@@ -24,6 +24,7 @@ describe('defineCollection', () => {
     expect(notes.title).toBeUndefined();
     expect(notes.sort).toEqual({ field: 'slug', order: 'asc' });
     expect(notes.reservedSlugs).toEqual([]);
+    expect(notes.private).toBe(false);
     expect(posts.title).toBe('title');
     expect(posts.sort).toEqual({ field: 'date', order: 'desc' });
   });
@@ -35,6 +36,7 @@ describe('defineCollection', () => {
     expect(() => defineCollection({ name: 'a', fields: { n: fields.number({ label: 'N' }) }, title: 'n' })).toThrow(/not a text field/);
     // @ts-expect-error -- not a field of the collection
     expect(() => defineCollection({ name: 'a', fields: {}, sort: { field: 'x' } })).toThrow(/unknown field "x"/);
+    expect(() => defineCollection({ name: 'a', fields: {}, private: true, url: '/a/:slug' })).toThrow(/private collection has no url/);
   });
 
   it('normalizes and validates fields, keeping keys outside the schema', () => {

@@ -59,7 +59,12 @@ further construction puns).
   collection, id, doc, stored })` and the collection's own
   `defineCollection({ canWrite })` (both must allow; false: a 403 "Not
   allowed"; `content.collections` finds the collection), and
-  `respond(…, { revalidate: '' })`; `list`
+  `respond(…, { revalidate: '' })`. Reads are open, but private data is
+  editors' only (security review 2026-12-15): for anyone `auth.user` (else
+  `require`) doesn't accept, `private: true` fields (collection and brick)
+  come back at their defaults, lists can't filter or sort by them, and a
+  `defineCollection({ private: true })` collection (no `url`) answers `[]`
+  and null (`src/private.ts`). `list`
   takes null options (a GET sends a trailing undefined as null). It raises
   the server-function body limit from `content.assets.maxSize`, so the
   upload limit lives only in `createContent` (the app imports its module

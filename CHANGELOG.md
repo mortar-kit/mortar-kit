@@ -8,6 +8,15 @@ an existing site from building or starting.
 
 ### Security
 
+- The content server's `get` and `list` no longer hand private data to
+  visitors. Fields marked `private: true` (on a collection or a brick)
+  come back at their defaults unless an editor is signed in, and visitors
+  can't filter or sort by them. Before, anyone could read them, such as a
+  contact form's "Send to" address, with one request.
+- `defineCollection({ private: true })` keeps a whole collection to
+  editors: `list` answers `[]` and `get` null to everyone else. Mark the
+  collection `allowMembers` reads (`members`) private, or visitors can
+  list your editors' addresses and roles.
 - Email sign-in counts tries one at a time per address, so guesses sent
   together can't get past the five allowed, and a sign-in that used up
   its tries stays locked (no new code is sent) until it expires. Before,

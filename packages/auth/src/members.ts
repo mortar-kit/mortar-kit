@@ -1,6 +1,7 @@
 // allowMembers: an `authorize` backed by one of the site's collections, so
 // editors manage who may sign in from the admin itself. Mortar ships no
-// collections: the site declares its own (e.g. `members`, with an email field).
+// collections: the site declares its own (e.g. `members`, with an email field;
+// make it `private: true` so the content server doesn't show it to visitors).
 import type { ContentSource } from '@mortar-kit/core';
 
 import type { EmailUser } from './allow.ts';
@@ -37,6 +38,7 @@ export type MemberUser<Field extends string = never> = EmailUser & { [K in Field
  * export const members = defineCollection({
  *   name: 'members',
  *   label: 'Members',
+ *   private: true, // visitors can't list it
  *   fields: { email: fields.text({ label: 'Email', required: true }), name: fields.text({ label: 'Name' }) },
  * });
  * createAuth({ methods, secret, authorize: allowMembers({ content, collection: 'members' }) });

@@ -21,7 +21,8 @@ import { createMemo, createRoot, Hydration, isHydratable } from 'solid-js';
 
 import { BrickActionsContext, EntryRefContext, type BrickActions, type EntryRef } from './actions.tsx';
 import { brickMap, type AnyBrick, type Submission } from './brick.ts';
-import { defaultOf, fieldInfo, type Fields } from './fields.ts';
+import type { Fields } from './fields.ts';
+import { withoutPrivateFields } from './private.ts';
 
 /** The attribute that marks an island and holds its payload. */
 export const ISLAND_ATTRIBUTE = 'data-mortar-island';
@@ -68,11 +69,7 @@ export function islandView(island: {
  * server renders the island with the same data, so both sides match.
  */
 export function islandData(brick: AnyBrick, raw: unknown): Record<string, unknown> {
-  const data: Record<string, unknown> = { ...brick.normalize(raw) };
-  for (const [key, field] of Object.entries(brick.schema as Fields)) {
-    if (fieldInfo(field)?.private) data[key] = defaultOf(field);
-  }
-  return data;
+  return withoutPrivateFields(brick.schema as Fields, { ...brick.normalize(raw) });
 }
 
 /**
