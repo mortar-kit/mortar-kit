@@ -5,7 +5,7 @@
 // them, so every collection previews as something better than a blank page.
 // Rendered in the preview iframe, which carries only the site's CSS, so its
 // module sets everything it needs.
-import { ContentContext, fieldInfo, type AnyCollection, type AnyField, type Doc, type FieldInfo, type Fields } from '@mortar-kit/core';
+import { ContentContext, fieldInfo, plainText, RichText, type AnyCollection, type AnyField, type Doc, type FieldInfo, type Fields, type RichTextDoc } from '@mortar-kit/core';
 import type { JSX } from '@solidjs/web';
 import { createMemo, Errored, For, Loading, Match, Show, Switch, useContext } from 'solid-js';
 
@@ -36,6 +36,7 @@ function isEmpty(info: FieldInfo, value: unknown): boolean {
   if (value === undefined || value === null || value === '') return true;
   if (info.kind === 'image' || info.kind === 'file') return !(value as { src?: string }).src;
   if (info.kind === 'list') return !Array.isArray(value) || value.length === 0;
+  if (info.kind === 'richText') return plainText(value as RichTextDoc) === '';
   return false;
 }
 
@@ -99,6 +100,9 @@ function Value(props: { info: FieldInfo; value: unknown; collections?: readonly 
         <Match when={props.info.kind === 'number'}>{typeof props.value === 'number' ? props.value.toLocaleString() : String(props.value)}</Match>
         <Match when={props.info.kind === 'select'}>{props.info.options?.[String(props.value)] ?? String(props.value)}</Match>
         <Match when={props.info.kind === 'date'}>{formatDate(String(props.value))}</Match>
+        <Match when={props.info.kind === 'richText'}>
+          <RichText value={props.value as RichTextDoc} class={styles.rich} />
+        </Match>
         <Match when={props.info.kind === 'url'}>
           <a href={String(props.value)}>{String(props.value)}</a>
         </Match>

@@ -6,6 +6,22 @@ an existing site from building or starting.
 
 ## Unreleased
 
+### Added
+
+- `fields.richText({ label, formats?, required? })`: formatted text that
+  editors write with a toolbar in the admin (a [TipTap](https://tiptap.dev)
+  editor, loaded only when a form has a rich text field). Paragraphs and
+  line breaks always; bold, italic, links, headings (h2, h3), lists and
+  quotes as `formats` allow. It is stored as a small JSON document
+  (`RichTextDoc`) holding only what Mortar renders, with unsafe links
+  dropped. Render it with `<RichText value class>`, which builds elements
+  rather than setting HTML, and get its text with `plainText(value)` (for
+  meta descriptions and emails). A plain string reads as paragraphs, so a
+  `fields.textarea` can become a `fields.richText` without migrating
+  stored content.
+- `isLink(value)`: the check `fields.url` uses (http(s) URLs and site
+  paths), for sites that take links elsewhere.
+
 ## 0.4.0 (2026-12-16)
 
 This release fixes eight security issues found in a review of sign-in and
