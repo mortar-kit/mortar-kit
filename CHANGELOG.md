@@ -4,7 +4,12 @@ All `@mortar-kit` packages release together, at the same version. Each
 release lists what it adds and, under **Upgrading**, anything that can stop
 an existing site from building or starting.
 
-## Unreleased
+## 0.5.0 (2026-12-22)
+
+Less to write for each site: one Vite preset, layouts declared once for
+routes and the preview, rich text, site settings, and hidden documents.
+They come from reviewing the first real sites built with Mortar. Nothing
+in this release breaks an existing site.
 
 ### Added
 
