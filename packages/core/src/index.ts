@@ -85,6 +85,7 @@ export { ContentContext, contentReader, useContent, useSingle, type ContentReade
 export { normalizeEntries, validateEntries, type EntryIssue, type PageEntry } from './entries.ts';
 export { ClientScripts, useRenderedPage, type RenderedPage } from './ClientScripts.tsx';
 export { PageView, type PageViewProps } from './PageView.tsx';
+export { defineLayout, DocPage, type AnyLayout, type DocPageProps, type Layout, type LayoutProps } from './layouts.tsx';
 export { RichText, type RichTextProps } from './RichText.tsx';
 export {
   plainText,

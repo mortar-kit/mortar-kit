@@ -1,6 +1,6 @@
 // <PreviewPage>: announces itself to the parent, renders the body of posted
 // documents, and reuses brick DOM across updates of the same document.
-import { defineBrick, defineCollection, fields, type ContentSource, type Doc, type PageEntry } from '@mortar-kit/core';
+import { defineBrick, defineCollection, defineLayout, fields, type ContentSource, type Doc, type PageEntry } from '@mortar-kit/core';
 import type { JSX } from '@solidjs/web';
 import { fireEvent, render } from '@solidjs/testing-library';
 import { flush } from 'solid-js';
@@ -230,6 +230,31 @@ describe('<PreviewPage> layouts and loading bricks', () => {
     post({ ...doc(), fields: { title: 'Changed' } });
     expect(container.querySelector('h1')).toHaveTextContent('Changed');
     expect(layout).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes the list of layouts the routes use', () => {
+    let runs = 0;
+    const layouts = [
+      defineLayout(pages, (props) => {
+        runs += 1;
+        return (
+          <article>
+            <h1>{props.doc.fields.title}</h1>
+            {props.children}
+          </article>
+        );
+      }),
+    ];
+    const { container } = render(() => <PreviewPage bricks={bricks} layouts={layouts} />);
+    flush();
+    post(doc());
+    expect(container.querySelector('article h2')).toHaveTextContent('Welcome');
+    post({ ...doc(), fields: { title: 'Changed' } });
+    expect(container.querySelector('h1')).toHaveTextContent('Changed');
+    expect(runs).toBe(1);
+    // Another collection has no layout in the list.
+    post({ id: 'a', slug: 'a', fields: {} }, location.origin, 'authors');
+    expect(container.querySelector('article')).toBeNull();
   });
 
   it('shows a layout error, and recovers on the next document', () => {

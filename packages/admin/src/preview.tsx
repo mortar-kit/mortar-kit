@@ -7,7 +7,7 @@
 // previews as <DocPreview> (its fields, then its body) when the page is
 // given the collections. Clicking a brick selects it in the
 // editor, and links are followed with ⌘/Ctrl-click (see PreviewPicker).
-import { brickMap, ContentContext, PageView, type AnyBrick, type AnyCollection, type ContentSource, type Doc } from '@mortar-kit/core';
+import { brickMap, ContentContext, PageView, type AnyBrick, type AnyCollection, type AnyLayout, type ContentSource, type Doc } from '@mortar-kit/core';
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, createStore, Errored, onSettled, reconcile, Show } from 'solid-js';
 
@@ -16,7 +16,7 @@ import styles from './preview.module.css';
 import { PreviewPicker } from './PreviewPicker.tsx';
 import { isDocMessage, isHelloMessage, isRefreshMessage, isSelectMessage, type LinkMessage, type ReadyMessage, type SelectMessage } from './protocol.ts';
 
-/** Renders a document of one collection the way the site does, around its rendered body. */
+/** Renders a document of one collection the way the site does, around its rendered body. (`defineLayout` gives typed documents.) */
 export type PreviewLayout = (doc: Doc, body: JSX.Element) => JSX.Element;
 
 export interface PreviewPageProps {
@@ -33,12 +33,13 @@ export interface PreviewPageProps {
    */
   collections?: readonly AnyCollection[];
   /**
-   * How each collection's documents preview, by collection name: usually
-   * the site's own layout, e.g. a post's title and date around its body.
+   * How each collection's documents preview: the site's own layouts
+   * (`defineLayout`), the list its routes use too, or functions by
+   * collection name.
    * Without one, a collection previews as `<DocPreview>` (given
    * `collections`), or else as its body alone.
    */
-  layouts?: Readonly<Record<string, PreviewLayout>>;
+  layouts?: readonly AnyLayout[] | Readonly<Record<string, PreviewLayout>>;
 }
 
 /** Renders the document the parent editor posts; empty until the first message. */
@@ -50,6 +51,13 @@ export function PreviewPage(props: PreviewPageProps) {
   const [selected, setSelected] = createSignal<string | null>(null);
   const byName = createMemo(() => brickMap(props.bricks));
   const collection = createMemo(() => props.collections?.find((c) => c.name === state.collection));
+  const layout = createMemo((): PreviewLayout | undefined => {
+    const { layouts } = props;
+    if (!isList(layouts)) return layouts?.[state.collection];
+    const View = layouts.find((l) => l.collection.name === state.collection)?.component;
+    // The editor posts documents of the named collection: this is where the preview trusts that.
+    return View && ((doc, body) => <View doc={doc}>{body}</View>);
+  });
   const label = (id: string) => {
     const entry = state.doc?.entries?.find((e) => e.id === id);
     return entry ? (byName().get(entry.brick)?.label ?? `Unknown brick "${entry.brick}"`) : '';
@@ -119,7 +127,7 @@ export function PreviewPage(props: PreviewPageProps) {
           return (
             <Errored fallback={(error) => <p role="alert" class={styles.missing}>The preview failed: {String(error())}</p>}>
               <Show
-                when={props.layouts?.[state.collection]}
+                when={layout()}
                 fallback={
                   <Show
                     when={collection()}
@@ -137,7 +145,7 @@ export function PreviewPage(props: PreviewPageProps) {
                   </Show>
                 }
               >
-                {(layout) => layout()(doc, body)}
+                {(render) => render()(doc, body)}
               </Show>
             </Errored>
           );
@@ -146,6 +154,11 @@ export function PreviewPage(props: PreviewPageProps) {
       <PreviewPicker selected={selected()} label={label} onSelect={select} onLink={follow} />
     </ContentContext>
   );
+}
+
+// Array.isArray alone doesn't narrow a readonly array out of the union.
+function isList(layouts: PreviewPageProps['layouts']): layouts is readonly AnyLayout[] {
+  return Array.isArray(layouts);
 }
 
 /** Placeholder for an entry whose brick isn't defined. */

@@ -48,7 +48,7 @@ further construction puns).
   links default to `resolveUrl(collections, url)` (most static segments
   win), `sitemap(content, collections, { origin })` builds the XML, and
   `createContent` refuses slugs another collection's pattern starts with
-  (`/posts/:slug` takes `posts` from `/:slug`). Mortar still doesn't route.
+  (`/posts/:slug` takes `posts` from `/:slug`). `docRoutes` makes routes from it.
 - **Storage**: a dumb `ContentStore` adapter (`list/get/put/remove` raw
   documents by collection and slug) behind `createContent`, which applies
   every rule: normalize on read, validate on save, unique slugs, renames move
@@ -121,7 +121,16 @@ further construction puns).
   with `ContentContext` (`useContent()` in layouts). It runs on the server
   (pages without JavaScript included) and in the admin preview (saved
   content, again after each save via `ContentSource.track`). Detail page
-  layouts are the app's code; Mortar stays out of routing.
+  layouts are the app's code; Mortar stays out of routing beyond `docRoutes`.
+- **Layouts** (2026-12-22): `defineLayout(collection, component)` pairs a
+  collection with its page component (`LayoutProps`: typed `doc`, the body
+  as `children`; the whole page, `<main>` and shell included). One list
+  serves both `docRoutes({ layouts, bricks, notFound })` (core/site: routes
+  from each `url`, `home` only at the prefix, 404s) and `<PreviewPage
+  layouts>`, which also still takes functions by collection name. A list of
+  pairs, not an object by name, because a collection's name isn't a literal
+  type. `<DocPage>` (main entry, router-free) is one such page. Layouts stay
+  off `defineCollection`, so collection files never import UI.
 - **Brick actions** (2026-11-23): `defineBrick({ action })` handles the
   brick's form. The component renders `<ActionForm>` (a plain post form) and
   reads `props.submission` (`{ pending, result?, error? }`). The form names
@@ -178,7 +187,7 @@ further construction puns).
 - **Admin mount**: a route in the consuming app (e.g. `/admin`) rendering
   `<Admin>` (collections and their documents) or a single `<Editor>`; the
   preview is a same-origin iframe rendering the real bricks inside the app's
-  layouts (`PreviewPage` `layouts`: a preview component per collection).
+  layouts (`PreviewPage` `layouts`: the `defineLayout` list).
   A collection without one previews as `DocPreview` (title, lead image,
   labelled fields, then the body) when `PreviewPage` gets `collections`;
   layouts stay in the preview route, not on `defineCollection`, so
@@ -246,8 +255,8 @@ further construction puns).
   no bricks or collections of its own; the example declares pages, posts,
   products (orderable) and categories (`src/collections.ts`, each with a
   `url` that its router, links and `/sitemap.xml` use), bricks (two load
-  data: latest posts, a product grid), and layouts (`src/layouts/`) shared by its
-  routes and the admin preview. The contact-form brick has an `action` (see
+  data: latest posts, a product grid), and layouts (`src/layouts/index.tsx`) shared by its
+  routes (`docRoutes`) and the admin preview. The contact-form brick has an `action` (see
   Brick actions); `src/server/mail.ts` gives actions a mailer and the inbox
   (`CONTACT_TO`). `vite.config.ts` is `mortarSite({ theme })` (see Site
   preset), so public pages ship **no JavaScript**: the generated server entry

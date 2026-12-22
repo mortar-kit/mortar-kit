@@ -2,7 +2,7 @@
   "id": "rendering-pages",
   "fields": {
     "title": "Rendering pages",
-    "description": "Read documents in your routes and render their bodies with PageView.",
+    "description": "Give each collection a layout, and get its routes and its preview from it.",
     "section": "guides",
     "order": 40
   },
@@ -11,7 +11,28 @@
       "brick": "markdown",
       "id": "md-1",
       "data": {
-        "source": "Mortar stays out of routing. Your routes decide which document to show, read it, and render it inside your own layout. Mortar renders the body.\n\n## Provide the content\n\nWrap your app in `ContentContext` with a `ContentSource`: two functions that list and get documents, usually your server functions.\n\n```tsx\nimport { ContentContext } from '@mortar-kit/core';\n\n<ContentContext value={{ list: listDocs, get: getDoc }}>\n  <Router>...</Router>\n</ContentContext>\n```\n\n## Read a document\n\n`useContent()` gives a typed reader: pass a collection object and you get documents with typed fields.\n\n```tsx\nimport { PageView, useContent } from '@mortar-kit/core';\nimport { useParams } from '@solidjs/router';\nimport { createMemo, Show } from 'solid-js';\n\nexport default function PostRoute() {\n  const params = useParams<{ slug: string }>();\n  const content = useContent();\n  const post = createMemo(() => content.get(posts, { slug: params.slug }));\n  return (\n    <Show when={post()} fallback={<NotFound />}>\n      {(p) => (\n        <article>\n          <h1>{p().fields.title}</h1>\n          <PageView bricks={bricks} entries={p().entries ?? []} />\n        </article>\n      )}\n    </Show>\n  );\n}\n```\n\nReads return promises. A memo holding a promise is pending until it lands, so put a `<Loading>` boundary around your routes. On the server the page waits for it, so the HTML holds the content.\n\nLists work the same way:\n\n```ts\nconst latest = createMemo(() => content.list(posts, { limit: 5 }));\nconst inCategory = createMemo(() => content.list(products, { where: { category: categoryId() } }));\n```\n\n`where` keeps documents whose `id`, `slug` or top-level field equals each value. `sort` overrides the collection's order, and `limit` takes 1 to 100. Lists leave out bodies.\n\n## Layouts\n\nDetail pages are your code: a post's title and date, a product's price. Keep them in layout components, so the admin's preview can render documents inside the same layouts (see [The admin](/docs/admin)).\n\n## Missing documents\n\n`get` returns `null` when there's no document. Render your own not-found view, and set the status with `httpStatus(404)` from `@solidjs/web` when rendering on the server."
+        "source": "Your app owns its routes. A *layout* says how one collection's documents look as a page, and Mortar makes the routes that read a document and render it in its layout. The admin's preview uses the same layouts, so editors see the real page.\n\n## Provide the content\n\nWrap your app in `ContentContext` with a `ContentSource`: two functions that list and get documents, usually your server functions.\n\n```tsx\nimport { ContentContext } from '@mortar-kit/core';\n\n<ContentContext value={{ list: listDocs, get: getDoc }}>\n  <Router>...</Router>\n</ContentContext>\n```\n\nWith [`mortarSite()`](/docs/installation#configure-vite) this is done for you.\n\n## Layouts\n\nPair each collection with the component that renders its documents. The component gets the document as `props.doc`, with typed fields, and its rendered body as `props.children`:\n\n```tsx\n// src/layouts/index.tsx\nimport { defineLayout, type AnyLayout, type LayoutProps } from '@mortar-kit/core';\n\nimport { posts, products } from '../collections.ts';\n\nfunction PostLayout(props: LayoutProps<typeof posts>) {\n  return (\n    <main>\n      <h1>{props.doc.fields.title}</h1>\n      {props.children}\n    </main>\n  );\n}\n\nexport const layouts: readonly AnyLayout[] = [\n  defineLayout(posts, PostLayout),\n  defineLayout(products, (props) => <main>{props.doc.fields.name}</main>),\n];\n```\n\nA layout is the whole page: put your site's header, footer and head tags in it. Read `props.doc` in JSX rather than copying it out, so the preview follows the editor's typing.\n\n## Routes\n\n`docRoutes` makes the routes for every layout whose collection has a [`url`](/docs/collections#urls):\n\n```tsx\n// src/router.ts\nimport { docRoutes } from '@mortar-kit/core/site';\nimport { createRouter } from '@solidjs/router';\n\nexport const Router = createRouter({\n  routes: [\n    ...docRoutes({ layouts, bricks, notFound: NotFound }),\n    { path: '/posts', component: Posts },\n  ],\n});\n```\n\n- A collection's `home` document is at the pattern's prefix (`/`), and only there: `/home` is not found, so the page has one address.\n- A document that doesn't exist, or is [hidden](/docs/collections#published-and-hidden), renders `notFound` (it gets the `collection`), and the server answers 404.\n- Your own routes go in the same list, in any order: `/posts` wins over `/:slug`.\n- A layout whose collection has no `url` gets no route. The preview still uses it.\n\nPass the same list to the preview route, `<PreviewPage layouts={layouts} />` (see [The admin](/docs/admin)).\n\nFor a document at an address of its own, use `<DocPage>` in your route: `<DocPage layout={guideLayout} slug=\"introduction\" bricks={bricks} />`.\n\n## Read documents yourself\n\nIn layouts, bricks and routes of your own, `useContent()` gives a typed reader: pass a collection object and you get documents with typed fields.\n\n```tsx\nimport { PageView, useContent } from '@mortar-kit/core';\nimport { useParams } from '@solidjs/router';\nimport { createMemo, Show } from 'solid-js';\n\nexport default function PostRoute() {\n  const params = useParams<{ slug: string }>();\n  const content = useContent();\n  const post = createMemo(() => content.get(posts, { slug: params.slug }));\n  return (\n    <Show when={post()} fallback={<NotFound />}>\n      {(p) => (\n        <article>\n          <h1>{p().fields.title}</h1>\n          <PageView bricks={bricks} entries={p().entries ?? []} />\n        </article>\n      )}\n    </Show>\n  );\n}\n```\n\nReads return promises. A memo holding a promise is pending until it lands, so put a `<Loading>` boundary around your routes. On the server the page waits for it, so the HTML holds the content.\n\nLists work the same way:\n\n```ts\nconst latest = createMemo(() => content.list(posts, { limit: 5 }));\nconst inCategory = createMemo(() => content.list(products, { where: { category: categoryId() } }));\n```\n\n`where` keeps documents whose `id`, `slug` or top-level field equals each value. `sort` overrides the collection's order, and `limit` takes 1 to 100. Lists leave out bodies.\n\n## Missing documents\n\n`docRoutes` and `<DocPage>` handle these. In a route of your own, `get` returns `null` when there's no document: render your own not-found view, and set the status with `httpStatus(404)` from `@solidjs/web` when rendering on the server."
+      }
+    },
+    {
+      "brick": "api-entry",
+      "id": "api-definelayout",
+      "data": {
+        "name": "defineLayout"
+      }
+    },
+    {
+      "brick": "api-entry",
+      "id": "api-docroutes",
+      "data": {
+        "name": "docRoutes"
+      }
+    },
+    {
+      "brick": "api-entry",
+      "id": "api-docpage",
+      "data": {
+        "name": "DocPage"
       }
     },
     {

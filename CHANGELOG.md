@@ -32,6 +32,14 @@ an existing site from building or starting.
   editors on the site too. `list(collection, { hidden: true })` and
   `get(collection, { slug, hidden: true })` include them, which the content
   server allows editors only. Documents already stored stay published.
+- `defineLayout(collection, component)`: how a collection's documents
+  render as pages, declared once with typed fields. `docRoutes({ layouts,
+  bricks, notFound })` (`@mortar-kit/core/site`) makes the routes of every
+  collection with a `url`, with the `home` page at its prefix and a 404
+  for missing or hidden documents, and `<PreviewPage layouts={layouts}>`
+  previews with the same list. `<DocPage>` renders one document in its
+  layout, for routes of your own. Routes and previews written by hand keep
+  working.
 - `mortarSite({ theme })` in `@mortar-kit/admin/vite`: the Vite setup of a
   whole site. It includes `@solidjs/vite-plugin`, writes the server and
   client entries (public pages without JavaScript, islands included), and
@@ -55,7 +63,14 @@ an existing site from building or starting.
 
 ### Upgrading
 
-Nothing has to change. To move an existing site to `mortarSite()`:
+Nothing has to change. To move document routes to `docRoutes`: give each
+layout component `LayoutProps<typeof collection>` (`props.doc` and
+`props.children`), list them with `defineLayout`, pass the list to
+`docRoutes` and `<PreviewPage layouts>`, and delete the route files that
+only read a document and rendered its layout. `/home` then answers 404
+where it used to repeat `/`.
+
+To move an existing site to `mortarSite()`:
 
 1. In `vite.config.ts`, replace `solid({...})` and `mortarKit({...})` with
    `mortarSite({ theme })`, and drop `ssr: { noExternal: true }`.

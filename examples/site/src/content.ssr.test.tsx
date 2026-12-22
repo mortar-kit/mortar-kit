@@ -26,7 +26,7 @@ describe('a post page without JavaScript', () => {
       () => (
         <NoHydration>
           <ContentContext value={content}>
-            <PostLayout post={second}>
+            <PostLayout doc={second}>
               <PageView bricks={bricks} entries={[{ brick: 'latest-posts', id: 'l', data: { heading: 'More', limit: 5 } }]} />
             </PostLayout>
           </ContentContext>
