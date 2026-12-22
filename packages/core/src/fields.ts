@@ -5,11 +5,14 @@
 import * as v from 'valibot';
 
 import { assetInfo, type AssetKind } from './assets.ts';
+import { isLink } from './link.ts';
+import { isRichTextInput, plainText, RICH_TEXT_FORMATS, toRichText, type RichTextDoc, type RichTextFormat } from './rich-text.ts';
 
 /** The form widget a field is edited with. */
 export type FieldKind =
   | 'text'
   | 'textarea'
+  | 'richText'
   | 'number'
   | 'boolean'
   | 'select'
@@ -43,6 +46,8 @@ export interface FieldInfo {
   readonly fields?: Fields;
   /** `reference`: the name of the collection whose documents it points to. */
   readonly collection?: string;
+  /** `richText`: the formatting editors can apply. */
+  readonly formats?: readonly RichTextFormat[];
   /** `image` and `file`: the kinds of uploaded file it accepts. */
   readonly accept?: readonly AssetKind[];
   /** Kept out of the browser on public pages (see `Common.private`). */
@@ -124,6 +129,26 @@ function textarea(o: TextOptions): Field<string> {
   return field(stringSchema(o), o.default ?? '', textInfo('textarea', o), o);
 }
 
+/**
+ * Formatted text: paragraphs, and as `formats` allow (all by default) bold,
+ * italic, links, headings (h2, h3), bulleted and numbered lists, and
+ * quotes. The admin edits it with a TipTap editor; it is stored as a small
+ * JSON document (`RichTextDoc`) and rendered with `<RichText>`, which
+ * builds elements, so stored text can't inject markup. A plain string
+ * reads as paragraphs, so a `textarea` can become a `richText` with no
+ * migration. Formatting outside `formats` and unsafe links are dropped.
+ */
+function richText(o: Common<RichTextDoc | string> & { required?: boolean; formats?: readonly RichTextFormat[] }): Field<RichTextDoc> {
+  const formats = o.formats ?? RICH_TEXT_FORMATS;
+  let s: v.GenericSchema<unknown, RichTextDoc> = v.pipe(
+    v.custom<RichTextDoc | string>(isRichTextInput, `${o.label} must be rich text`),
+    v.transform((value) => toRichText(value, formats)),
+  );
+  if (o.required) s = v.pipe(s, v.check((doc) => plainText(doc) !== '', `${o.label} is required`));
+  const fallback = toRichText(o.default ?? '', formats);
+  return field(s as v.GenericSchema<RichTextDoc>, fresh(fallback), { kind: 'richText', label: o.label, help: o.help, required: o.required, formats }, o);
+}
+
 /** A number, optionally bounded. Defaults to 0 clamped into [min, max]. */
 function number(o: Common<number> & { min?: number; max?: number; step?: number }): Field<number> {
   let s: v.GenericSchema<number> = v.pipe(v.number(), v.finite(`${o.label} must be a number`));
@@ -161,19 +186,6 @@ function select<const O extends Readonly<Record<string, string>>>(
     help: o.help,
     options: o.options,
   }, o);
-}
-
-/** Site-relative paths, anchors, queries, mailto: and tel: links. */
-const RELATIVE = /^(\/|#|\?|mailto:|tel:)/i;
-
-/**
- * True for '', a relative link, or an absolute http(s) URL. Other schemes
- * (javascript:, data:, vbscript:, …) are rejected: values render into href/src.
- */
-function isLink(s: string): boolean {
-  if (s === '' || RELATIVE.test(s)) return true;
-  const parsed = URL.parse(s);
-  return parsed !== null && (parsed.protocol === 'http:' || parsed.protocol === 'https:');
 }
 
 const linkMessage = (label: string) => `${label} must be an http(s) URL or a path starting with /`;
@@ -434,4 +446,4 @@ export function defaultsOf<F extends Fields>(f: F): InferFields<F> {
 }
 
 /** Field helpers used to declare the schema of a brick or a collection. */
-export const fields = { text, textarea, number, boolean, select, url, image, file, list, object, date, reference };
+export const fields = { text, textarea, richText, number, boolean, select, url, image, file, list, object, date, reference };

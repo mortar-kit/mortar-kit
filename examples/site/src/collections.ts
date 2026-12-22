@@ -54,7 +54,9 @@ export const products = defineCollection({
     price: fields.number({ label: 'Price', min: 0, step: 0.01 }),
     category: fields.reference({ label: 'Category', collection: 'categories', required: true }),
     image: fields.image({ label: 'Image' }),
-    description: fields.textarea({ label: 'Description' }),
+    // Rich text: stored as a small JSON document; the plain strings saved
+    // when this was a textarea still read as paragraphs.
+    description: fields.richText({ label: 'Description', formats: ['bold', 'italic', 'link', 'list'] }),
   },
   // Put in order by hand in the admin; the product grid lists them in that order.
   orderable: true,

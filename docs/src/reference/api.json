@@ -4182,6 +4182,13 @@
           "doc": "`reference`: the name of the collection whose documents it points to."
         },
         {
+          "name": "formats",
+          "optional": true,
+          "readonly": true,
+          "type": "readonly RichTextFormat[]",
+          "doc": "`richText`: the formatting editors can apply."
+        },
+        {
           "name": "accept",
           "optional": true,
           "readonly": true,
@@ -4203,7 +4210,7 @@
       "deprecated": false,
       "kind": "type",
       "summary": "The form widget a field is edited with.",
-      "signature": "type FieldKind = \"text\" | \"textarea\" | \"number\" | \"boolean\" | \"select\" | \"url\" | \"image\" | \"file\" | \"list\" | \"object\" | \"date\" | \"reference\""
+      "signature": "type FieldKind = \"text\" | \"textarea\" | \"richText\" | \"number\" | \"boolean\" | \"select\" | \"url\" | \"image\" | \"file\" | \"list\" | \"object\" | \"date\" | \"reference\""
     },
     {
       "name": "fields",
@@ -4211,7 +4218,7 @@
       "deprecated": false,
       "kind": "variable",
       "summary": "Field helpers used to declare the schema of a brick or a collection.",
-      "signature": "const fields: { text, textarea, number, boolean, select, url, image, file, list, object, date, reference }",
+      "signature": "const fields: { text, textarea, richText, number, boolean, select, url, image, file, list, object, date, reference }",
       "members": [
         {
           "name": "text",
@@ -4225,6 +4232,13 @@
           "optional": false,
           "readonly": false,
           "type": "(o: TextOptions) => Field<string>",
+          "doc": ""
+        },
+        {
+          "name": "richText",
+          "optional": false,
+          "readonly": false,
+          "type": "(o: Common<string | RichTextDoc> & { required?: boolean; formats?: readonly RichTextFormat[] }) => Field<RichTextDoc>",
           "doc": ""
         },
         {
@@ -4631,6 +4645,24 @@
       ]
     },
     {
+      "name": "isLink",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "True for '', a site-relative link (`/about`, `#top`, `?page=2`,\n`mailto:`, `tel:`) or an absolute http(s) URL. Other schemes\n(`javascript:`, `data:`, …) are false.",
+      "signature": "function isLink(s: string): boolean",
+      "params": [
+        {
+          "name": "s",
+          "type": "string",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "boolean",
+      "examples": []
+    },
+    {
       "name": "Issue",
       "module": "@mortar-kit/core",
       "deprecated": false,
@@ -4939,6 +4971,30 @@
       ]
     },
     {
+      "name": "plainText",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "The text of a rich text value, with blocks separated by a blank line and\nno formatting: for meta descriptions, summaries, search and emails.\nPass `{ oneLine: true }` to collapse it into a single line.",
+      "signature": "function plainText(value: string | RichTextDoc | null | undefined, options?: { oneLine?: boolean }): string",
+      "params": [
+        {
+          "name": "value",
+          "type": "string | RichTextDoc | null | undefined",
+          "optional": false,
+          "doc": ""
+        },
+        {
+          "name": "options",
+          "type": "{ oneLine?: boolean }",
+          "optional": true,
+          "doc": ""
+        }
+      ],
+      "returns": "string",
+      "examples": []
+    },
+    {
       "name": "referencedCollections",
       "module": "@mortar-kit/core",
       "deprecated": false,
@@ -5087,6 +5143,136 @@
       ],
       "returns": "{ collection: string; slug: string } | undefined",
       "examples": []
+    },
+    {
+      "name": "RICH_TEXT_FORMATS",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "variable",
+      "summary": "Every format, the default for `fields.richText`.",
+      "signature": "const RICH_TEXT_FORMATS: readonly RichTextFormat[]"
+    },
+    {
+      "name": "RichText",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "A rich text value inside a `<div>`: `<RichText value={props.data.body} class={styles.prose} />`.\nNothing is styled: give the class rules for its paragraphs, headings and lists.",
+      "signature": "function RichText(props: RichTextProps): Element",
+      "params": [
+        {
+          "name": "props",
+          "type": "RichTextProps",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "Element",
+      "examples": []
+    },
+    {
+      "name": "RichTextBlock",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "type",
+      "summary": "A block of a rich text document.",
+      "signature": "type RichTextBlock = { type: \"paragraph\"; content?: RichTextInline[] } | { type: \"heading\"; attrs: { level: 2 | 3 }; content?: RichTextInline[] } | { type: \"bulletList\"; content: RichTextListItem[] } | { type: \"orderedList\"; attrs?: { start: number }; content: RichTextListItem[] } | { type: \"blockquote\"; content: RichTextBlock[] }"
+    },
+    {
+      "name": "RichTextDoc",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "The value of a `fields.richText`: a document of blocks. `{ type: 'doc', content: [] }` is empty.",
+      "signature": "interface RichTextDoc",
+      "members": [
+        {
+          "name": "type",
+          "optional": false,
+          "readonly": false,
+          "type": "\"doc\"",
+          "doc": ""
+        },
+        {
+          "name": "content",
+          "optional": false,
+          "readonly": false,
+          "type": "RichTextBlock[]",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "RichTextFormat",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "type",
+      "summary": "The formatting an editor can apply. Paragraphs and line breaks are always allowed.",
+      "signature": "type RichTextFormat = \"bold\" | \"italic\" | \"link\" | \"heading\" | \"list\" | \"quote\""
+    },
+    {
+      "name": "RichTextInline",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "type",
+      "summary": "Inline content: text with its marks, or a line break.",
+      "signature": "type RichTextInline = { type: \"text\"; text: string; marks?: RichTextMark[] } | { type: \"hardBreak\" }"
+    },
+    {
+      "name": "RichTextListItem",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "One item of a list: its blocks (a paragraph, perhaps a nested list).",
+      "signature": "interface RichTextListItem",
+      "members": [
+        {
+          "name": "type",
+          "optional": false,
+          "readonly": false,
+          "type": "\"listItem\"",
+          "doc": ""
+        },
+        {
+          "name": "content",
+          "optional": false,
+          "readonly": false,
+          "type": "RichTextBlock[]",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "RichTextMark",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "type",
+      "summary": "A mark on a run of text.",
+      "signature": "type RichTextMark = { type: \"bold\" } | { type: \"italic\" } | { type: \"link\"; attrs: { href: string } }"
+    },
+    {
+      "name": "RichTextProps",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "Props of `<RichText>`.",
+      "signature": "interface RichTextProps",
+      "members": [
+        {
+          "name": "value",
+          "optional": false,
+          "readonly": false,
+          "type": "string | RichTextDoc | null | undefined",
+          "doc": "The field's value. A plain string renders as paragraphs."
+        },
+        {
+          "name": "class",
+          "optional": true,
+          "readonly": false,
+          "type": "string",
+          "doc": "Class of the wrapping `<div>`, e.g. your prose styles."
+        }
+      ]
     },
     {
       "name": "RunActionOptions",
@@ -5417,6 +5603,30 @@
           "doc": "What the action threw, if it threw (in production, a generic error)."
         }
       ]
+    },
+    {
+      "name": "toRichText",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "A clean rich text document from anything: a document (keeping only the\nnodes, marks and attributes Mortar renders, and only `formats`), or a\nplain string (paragraphs split at blank lines, so a field that was a\n`textarea` keeps its text). Anything else is empty. Trailing empty\nparagraphs are dropped.",
+      "signature": "function toRichText(value: unknown, formats?: readonly RichTextFormat[]): RichTextDoc",
+      "params": [
+        {
+          "name": "value",
+          "type": "unknown",
+          "optional": false,
+          "doc": ""
+        },
+        {
+          "name": "formats",
+          "type": "readonly RichTextFormat[]",
+          "optional": true,
+          "doc": ""
+        }
+      ],
+      "returns": "RichTextDoc",
+      "examples": []
     },
     {
       "name": "UpdateAssetResult",

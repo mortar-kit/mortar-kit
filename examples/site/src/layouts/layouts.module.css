@@ -65,6 +65,17 @@
   margin: 0.25rem 0;
   font-size: 2.25rem;
 }
+/* A product's description (rich text: paragraphs, lists, links). */
+.prose {
+  line-height: 1.6;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose ul,
+.prose ol {
+  padding-left: 1.25rem;
+}
 .category {
   max-width: 64rem;
   margin: 0 auto;

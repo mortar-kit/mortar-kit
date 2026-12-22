@@ -79,6 +79,22 @@
 .text {
   white-space: pre-wrap;
 }
+.rich > :first-child {
+  margin-top: 0;
+}
+.rich > :last-child {
+  margin-bottom: 0;
+}
+.rich :where(p, ul, ol, blockquote) {
+  margin: 0 0 0.6em;
+}
+.rich :where(ul, ol) {
+  padding-left: 1.4em;
+}
+.rich blockquote {
+  padding-left: 0.75em;
+  border-left: 3px solid #e7e5e4;
+}
 .empty {
   color: #a8a29e;
 }

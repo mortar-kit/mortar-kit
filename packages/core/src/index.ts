@@ -85,6 +85,19 @@ export { ContentContext, contentReader, useContent, type ContentReader } from '.
 export { normalizeEntries, validateEntries, type EntryIssue, type PageEntry } from './entries.ts';
 export { ClientScripts, useRenderedPage, type RenderedPage } from './ClientScripts.tsx';
 export { PageView, type PageViewProps } from './PageView.tsx';
+export { RichText, type RichTextProps } from './RichText.tsx';
+export {
+  plainText,
+  RICH_TEXT_FORMATS,
+  toRichText,
+  type RichTextBlock,
+  type RichTextDoc,
+  type RichTextFormat,
+  type RichTextInline,
+  type RichTextListItem,
+  type RichTextMark,
+} from './rich-text.ts';
+export { isLink } from './link.ts';
 export {
   createContent,
   createMemoryStore,

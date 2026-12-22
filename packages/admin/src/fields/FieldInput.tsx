@@ -1,7 +1,7 @@
 // One form input per field kind, chosen from the field's FieldInfo. Object and
 // list fields render their nested fields recursively. Inputs write to the
 // store on every keystroke so the preview updates live.
-import { assetInfo, defaultOf, fieldInfo, type AnyField, type FieldInfo } from '@mortar-kit/core';
+import { assetInfo, defaultOf, fieldInfo, plainText, type AnyField, type FieldInfo, type RichTextDoc } from '@mortar-kit/core';
 import type { JSX } from '@solidjs/web';
 import { createMemo, createSignal, For, Loading, Match, Show, Switch } from 'solid-js';
 
@@ -12,6 +12,7 @@ import { ChevronIcon, DownIcon, FileIcon, PlusIcon, TrashIcon, UpIcon } from '..
 import type { Path } from '../state.ts';
 import styles from './FieldInput.module.css';
 import { useForm } from './context.ts';
+import { RichTextInput } from './RichTextInput.tsx';
 
 export interface FieldInputProps {
   field: AnyField;
@@ -31,6 +32,9 @@ export function FieldInput(props: FieldInputProps) {
           </Match>
           <Match when={i().kind === 'textarea'}>
             <TextInput info={i()} path={props.path} value={props.value} multiline />
+          </Match>
+          <Match when={i().kind === 'richText'}>
+            <RichTextInput info={i()} path={props.path} value={props.value} />
           </Match>
           <Match when={i().kind === 'number'}>
             <NumberInput info={i()} path={props.path} value={props.value} />
@@ -412,6 +416,7 @@ function ObjectInput(props: InputProps) {
 function itemTitle(info: FieldInfo | undefined, value: unknown): string | undefined {
   if (!info) return undefined;
   if ((info.kind === 'text' || info.kind === 'url' || info.kind === 'textarea') && typeof value === 'string') return value.trim() || undefined;
+  if (info.kind === 'richText') return plainText(value as RichTextDoc, { oneLine: true }).slice(0, 80) || undefined;
   if (info.kind === 'object' && value && typeof value === 'object') {
     for (const [key, field] of Object.entries(info.fields ?? {})) {
       const kind = fieldInfo(field)?.kind;

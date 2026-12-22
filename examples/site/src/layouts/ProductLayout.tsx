@@ -1,6 +1,6 @@
 // How a product renders: name, price, image and description, with a link
 // to its category (read through the reference; nothing if it's missing).
-import { useContent, type DocOf } from '@mortar-kit/core';
+import { plainText, RichText, useContent, type DocOf } from '@mortar-kit/core';
 import { createMemo, Loading, Show } from 'solid-js';
 
 import { categories, type products } from '../collections.ts';
@@ -13,7 +13,7 @@ export function ProductLayout(props: { product: DocOf<typeof products> }) {
   const category = createMemo(() => (props.product.fields.category ? content.get(categories, { id: props.product.fields.category }) : null));
   return (
     <article class={styles.product}>
-      <Head title={props.product.fields.name} description={props.product.fields.description} />
+      <Head title={props.product.fields.name} description={plainText(props.product.fields.description, { oneLine: true })} />
       <Show when={props.product.fields.image.src}>
         <img class={styles.cover} src={props.product.fields.image.src} alt={props.product.fields.image.alt} />
       </Show>
@@ -29,7 +29,7 @@ export function ProductLayout(props: { product: DocOf<typeof products> }) {
         </Loading>
         <h1>{props.product.fields.name}</h1>
         <p class={styles.price}>{formatPrice(props.product.fields.price)}</p>
-        <p>{props.product.fields.description}</p>
+        <RichText value={props.product.fields.description} class={styles.prose} />
       </div>
     </article>
   );
