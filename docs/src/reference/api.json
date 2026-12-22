@@ -860,7 +860,7 @@
       "module": "@mortar-kit/admin/preview",
       "deprecated": false,
       "kind": "type",
-      "summary": "Renders a document of one collection the way the site does, around its rendered body.",
+      "summary": "Renders a document of one collection the way the site does, around its rendered body. (`defineLayout` gives typed documents.)",
       "signature": "type PreviewLayout = (doc: Doc, body: JSX.Element) => JSX.Element"
     },
     {
@@ -914,8 +914,8 @@
           "name": "layouts",
           "optional": true,
           "readonly": false,
-          "type": "Readonly<Record<string, PreviewLayout>>",
-          "doc": "How each collection's documents preview, by collection name: usually\nthe site's own layout, e.g. a post's title and date around its body.\nWithout one, a collection previews as `<DocPreview>` (given\n`collections`), or else as its body alone."
+          "type": "readonly AnyLayout[] | Readonly<Record<string, PreviewLayout>>",
+          "doc": "How each collection's documents preview: the site's own layouts\n(`defineLayout`), the list its routes use too, or functions by\ncollection name.\nWithout one, a collection previews as `<DocPreview>` (given\n`collections`), or else as its body alone."
         }
       ]
     },
@@ -2443,6 +2443,14 @@
       "kind": "type",
       "summary": "",
       "signature": "type AnyField = v.GenericSchema<any, any>"
+    },
+    {
+      "name": "AnyLayout",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "type",
+      "summary": "A layout of any collection, e.g. in a list of layouts.",
+      "signature": "type AnyLayout = Layout<any>"
     },
     {
       "name": "Asset",
@@ -4077,6 +4085,32 @@
       ]
     },
     {
+      "name": "defineLayout",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "Pairs a collection with the component that renders one of its documents:\neverything on the page around its body, the site's header and footer\nincluded. The component gets the document with typed fields. List the\nlayouts once, and pass the list to `docRoutes` and to the preview route's\n`<PreviewPage>`, so what editors see is what the site renders.",
+      "signature": "function defineLayout<C extends AnyCollection>(collection: C, component: Component<LayoutProps<C>>): Layout<C>",
+      "params": [
+        {
+          "name": "collection",
+          "type": "C",
+          "optional": false,
+          "doc": ""
+        },
+        {
+          "name": "component",
+          "type": "Component<LayoutProps<C>>",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "Layout<C>",
+      "examples": [
+        "```tsx\n// src/layouts/index.tsx\nexport const layouts = [\n  defineLayout(posts, (props) => (\n    <article>\n      <h1>{props.doc.fields.title}</h1>\n      {props.children}\n    </article>\n  )),\n  defineLayout(products, ProductLayout), // (props: LayoutProps<typeof products>) => …\n];\n```"
+      ]
+    },
+    {
       "name": "Doc",
       "module": "@mortar-kit/core",
       "deprecated": false,
@@ -4143,6 +4177,64 @@
       "kind": "type",
       "summary": "The document type of a collection.",
       "signature": "type DocOf<C extends AnyCollection> = Doc<InferFields<C[\"fields\"]>>"
+    },
+    {
+      "name": "DocPage",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "One document as a page: reads it through `ContentContext` and renders it\nin its layout, with its body. `docRoutes` makes these for every collection\nwith a `url`; use it yourself for a page at an address of its own. It\nsuspends while reading, so keep a `<Loading>` around the routes.",
+      "signature": "function DocPage(props: DocPageProps): Element",
+      "params": [
+        {
+          "name": "props",
+          "type": "DocPageProps",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "Element",
+      "examples": [
+        "```tsx\n{ path: '/docs', component: () => <DocPage layout={guides} slug=\"introduction\" bricks={bricks} /> }\n```"
+      ]
+    },
+    {
+      "name": "DocPageProps",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "Props for `<DocPage>`.",
+      "signature": "interface DocPageProps",
+      "members": [
+        {
+          "name": "layout",
+          "optional": false,
+          "readonly": false,
+          "type": "AnyLayout",
+          "doc": "The collection's layout."
+        },
+        {
+          "name": "slug",
+          "optional": false,
+          "readonly": false,
+          "type": "string",
+          "doc": "Which document: its slug."
+        },
+        {
+          "name": "bricks",
+          "optional": false,
+          "readonly": false,
+          "type": "readonly AnyBrick[]",
+          "doc": "The bricks its body uses."
+        },
+        {
+          "name": "notFound",
+          "optional": true,
+          "readonly": false,
+          "type": "Component<{ collection: AnyCollection }>",
+          "doc": "Shown when there is no such document (or it is hidden); the server answers 404. Default: a plain \"Not found\"."
+        }
+      ]
     },
     {
       "name": "DocRef",
@@ -4905,6 +4997,54 @@
       ],
       "returns": "boolean",
       "examples": []
+    },
+    {
+      "name": "Layout",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "A collection and the component its documents render with (see `defineLayout`).",
+      "signature": "interface Layout<C extends AnyCollection = AnyCollection>",
+      "members": [
+        {
+          "name": "collection",
+          "optional": false,
+          "readonly": true,
+          "type": "C",
+          "doc": ""
+        },
+        {
+          "name": "component",
+          "optional": false,
+          "readonly": true,
+          "type": "Component<LayoutProps<C>>",
+          "doc": ""
+        }
+      ]
+    },
+    {
+      "name": "LayoutProps",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "Props of a collection's layout component.",
+      "signature": "interface LayoutProps<C extends AnyCollection = AnyCollection>",
+      "members": [
+        {
+          "name": "doc",
+          "optional": false,
+          "readonly": false,
+          "type": "DocOf<C>",
+          "doc": "The document. In the admin's preview it changes as the editor types, so read it in JSX."
+        },
+        {
+          "name": "children",
+          "optional": false,
+          "readonly": false,
+          "type": "Element",
+          "doc": "The document's rendered body; nothing for a collection without one."
+        }
+      ]
     },
     {
       "name": "lazyBricks",
@@ -6389,6 +6529,57 @@
           "readonly": false,
           "type": "string",
           "doc": "Directory holding one folder per collection, resolved against the working directory. Created on first save."
+        }
+      ]
+    },
+    {
+      "name": "docRoutes",
+      "module": "@mortar-kit/core/site",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "The routes of every document with an address: for each layout whose\ncollection has a `url`, that pattern, and with `home` its prefix too\n(`/` for the page stored as `home`). Each reads the document and renders\nit in its layout; one that doesn't exist, or is hidden, answers 404 with\n`notFound`. The `home` document is only at the prefix: `/home` is a 404,\nso it has one address. Spread them among the site's own routes, in any\norder: the router puts static segments before `:slug`.",
+      "signature": "function docRoutes(options: DocRoutesOptions): RouteDefinition<string>[]",
+      "params": [
+        {
+          "name": "options",
+          "type": "DocRoutesOptions",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "RouteDefinition<string>[]",
+      "examples": [
+        "```tsx\nexport const Router = createRouter({\n  routes: [\n    ...docRoutes({ layouts, bricks, notFound: NotFound }),\n    { path: '/posts', component: Posts },\n    { path: '/admin', component: lazy(() => import('./routes/admin.tsx')) },\n  ],\n});\n```"
+      ]
+    },
+    {
+      "name": "DocRoutesOptions",
+      "module": "@mortar-kit/core/site",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "Options for `docRoutes`.",
+      "signature": "interface DocRoutesOptions extends Pick<DocPageProps, \"bricks\" | \"notFound\">",
+      "members": [
+        {
+          "name": "bricks",
+          "optional": false,
+          "readonly": false,
+          "type": "readonly AnyBrick[]",
+          "doc": "The bricks its body uses."
+        },
+        {
+          "name": "notFound",
+          "optional": true,
+          "readonly": false,
+          "type": "Component<{ collection: AnyCollection }>",
+          "doc": "Shown when there is no such document (or it is hidden); the server answers 404. Default: a plain \"Not found\"."
+        },
+        {
+          "name": "layouts",
+          "optional": false,
+          "readonly": false,
+          "type": "readonly AnyLayout[]",
+          "doc": "The site's layouts (`defineLayout`). One whose collection has no `url` gets no route: it's for the preview."
         }
       ]
     },

@@ -1,9 +1,9 @@
 // @mortar-kit/core/site: a site's wiring to @solidjs/router and its server
 // functions, which `mortarSite` (@mortar-kit/admin/vite) puts together:
 // the content client with router-cached reads, brick forms as router form
-// actions, and the whole rendered tree. A separate entry, so the main one
+// actions, the routes of its documents, and the whole rendered tree. A separate entry, so the main one
 // stays router-free. Public pages load it: no admin code here.
-import { formAction, query, useSubmissions } from '@solidjs/router';
+import { formAction, query, useSubmissions, type RouteDefinition, type RouteSectionProps } from '@solidjs/router';
 import { httpStatus, isServer } from '@solidjs/web';
 import { GET } from '@solidjs/web/server-functions';
 import { Errored, type Component, type ParentProps } from 'solid-js';
@@ -12,7 +12,9 @@ import { BrickActionsContext, sameEntry, type BrickActions, type EntryRef } from
 import { contentClient, type ContentClient } from './content-client.ts';
 import { ContentContext } from './content.ts';
 import type { SiteServer } from './content-server.ts';
+import { DocPage, type AnyLayout, type DocPageProps } from './layouts.tsx';
 import type { ContentSource } from './store.ts';
+import { urlFor } from './urls.ts';
 
 /**
  * Brick forms through the router: every form posts to one server function
@@ -72,6 +74,46 @@ export function siteClient<User = unknown>(server: SiteServer<User>): SiteClient
     getUser: GET(server.getUser),
     getSignInMethods: query(GET(server.getSignInMethods), 'mortar-sign-in-methods'),
   };
+}
+
+/** Options for `docRoutes`. */
+export interface DocRoutesOptions extends Pick<DocPageProps, 'bricks' | 'notFound'> {
+  /** The site's layouts (`defineLayout`). One whose collection has no `url` gets no route: it's for the preview. */
+  layouts: readonly AnyLayout[];
+}
+
+/**
+ * The routes of every document with an address: for each layout whose
+ * collection has a `url`, that pattern, and with `home` its prefix too
+ * (`/` for the page stored as `home`). Each reads the document and renders
+ * it in its layout; one that doesn't exist, or is hidden, answers 404 with
+ * `notFound`. The `home` document is only at the prefix: `/home` is a 404,
+ * so it has one address. Spread them among the site's own routes, in any
+ * order: the router puts static segments before `:slug`.
+ *
+ * @example
+ * ```tsx
+ * export const Router = createRouter({
+ *   routes: [
+ *     ...docRoutes({ layouts, bricks, notFound: NotFound }),
+ *     { path: '/posts', component: Posts },
+ *     { path: '/admin', component: lazy(() => import('./routes/admin.tsx')) },
+ *   ],
+ * });
+ * ```
+ */
+export function docRoutes(options: DocRoutesOptions): RouteDefinition<string>[] {
+  const routes: RouteDefinition<string>[] = [];
+  for (const layout of options.layouts) {
+    const { url, home } = layout.collection;
+    if (url === undefined) continue;
+    const Page = (props: { slug: string }) => <DocPage layout={layout} slug={props.slug} bricks={options.bricks} notFound={options.notFound} />;
+    if (home !== undefined) routes.push({ path: urlFor(layout.collection, { slug: home })!, component: () => <Page slug={home} /> });
+    // An empty slug names no document.
+    const BySlug = (props: RouteSectionProps) => <Page slug={props.params.slug === home ? '' : (props.params.slug ?? '')} />;
+    routes.push({ path: url, component: BySlug });
+  }
+  return routes;
 }
 
 /** Props for `<SiteRoot>`. */
