@@ -340,6 +340,9 @@ export function createContent(options: ContentOptions): Content & Pick<Required<
       const result = validateDoc(c, bricks, raw);
       if (!result.success) return { ok: false, issues: result.issues };
       const doc = result.doc;
+      if (c.single && (doc.id !== c.name || doc.slug !== c.name)) {
+        return { ok: false, issues: [{ path: ['slug'], message: `${c.label} is a single document: its id and slug are "${c.name}"` }] };
+      }
       if (takenSlugs(c, options.collections).includes(doc.slug)) {
         return { ok: false, issues: [{ path: ['slug'], message: `The slug "${doc.slug}" is taken by another collection's URLs` }] };
       }

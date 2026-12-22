@@ -94,11 +94,21 @@ export function Admin(props: AdminProps) {
   let pending: { collection: string; doc: Doc } | undefined;
   const [draftRow, setDraftRow] = createSignal<{ collection: string; doc: Doc } | null>(null);
   const isDraft = (d: Doc) => draft?.doc === d || pending?.doc === d;
+  // The open document's id: the location's, or a single collection's own (its name).
+  const docId = () => loc().id ?? (collection()?.single ? collection()?.name : undefined);
   const doc = createMemo(() => {
-    const { collection: name, id } = loc();
-    if (!id || !byName().has(name) || inAssets()) return null;
+    const name = loc().collection;
+    const id = docId();
+    const c = byName().get(name);
+    if (!id || !c || inAssets()) return null;
     for (const d of [draft, pending]) if (d && d.collection === name && d.doc.id === id) return d.doc;
-    return props.content.get(name, { id });
+    if (!c.single) return props.content.get(name, { id });
+    // A single collection's document opens even before its first save, as a new one with default fields.
+    return props.content.get(name, { id }).then((found) => {
+      if (found) return found;
+      draft = { collection: name, doc: c.create(name) };
+      return draft.doc;
+    });
   });
 
   const [dirty, setDirty] = createSignal(false);
@@ -111,7 +121,7 @@ export function Admin(props: AdminProps) {
     setOutline(outlineSlot);
   });
   const [listing, setListing] = createSignal(false);
-  const showList = () => !loc().id || !collection() || listing();
+  const showList = () => !docId() || !collection() || listing();
   // The save in flight, if any. Not reactive state: only navigation reads it.
   let saving: Promise<unknown> | undefined;
 
@@ -122,7 +132,7 @@ export function Admin(props: AdminProps) {
 
   // Arriving at a new document opens it; leaving an unsaved one drops it.
   createEffect(
-    () => loc().id,
+    () => docId(),
     (id) => {
       setListing(false);
       if (pending && pending.doc.id === id) {
@@ -262,7 +272,9 @@ export function Admin(props: AdminProps) {
 
   /** A rail button: the open collection's shows its document list again; another opens that collection. */
   const pick = (c: AnyCollection) => {
-    if (loc().collection === c.name && loc().id && !inAssets()) setListing(true);
+    // A single collection has no list: its button always opens its document.
+    if (c.single && loc().collection === c.name && !inAssets()) setListing(false);
+    else if (loc().collection === c.name && loc().id && !inAssets()) setListing(true);
     else void go({ collection: c.name });
   };
 
@@ -476,7 +488,7 @@ export function Admin(props: AdminProps) {
           </Show>
           <Show when={!inAssets() && collection()}>
             {(c) => (
-              <Show when={loc().id} fallback={<p class={styles.placeholder}>Open a document, or create one.</p>}>
+              <Show when={docId()} fallback={<p class={styles.placeholder}>Open a document, or create one.</p>}>
                 <Loading fallback={<p class={styles.placeholder}>Loading…</p>}>
                   <Show when={doc()} keyed fallback={<p class={styles.placeholder}>This document doesn't exist (it may have been deleted).</p>}>
                     {(d) => (
@@ -488,7 +500,7 @@ export function Admin(props: AdminProps) {
                         previewUrl={props.previewUrl}
                         refresh={refreshes()}
                         onSave={(next) => save(c(), next)}
-                        onRemove={() => void remove(c(), d)}
+                        onRemove={c().single ? undefined : () => void remove(c(), d)}
                         onDirtyChange={reportDirty}
                         onFollowLink={(url) => void followLink(url)}
                       />

@@ -3124,6 +3124,13 @@
           "doc": "Whether only editors read its documents (see `CollectionDefinition.private`)."
         },
         {
+          "name": "single",
+          "optional": false,
+          "readonly": true,
+          "type": "boolean",
+          "doc": "Whether the collection is one document, whose id and slug are its name (see `CollectionDefinition.single`)."
+        },
+        {
           "name": "urlOf",
           "optional": false,
           "readonly": false,
@@ -3142,7 +3149,7 @@
           "optional": false,
           "readonly": false,
           "type": "(slug: string) => Doc<InferFields<F>>",
-          "doc": "A new, unsaved document with a fresh id and default fields. Call it from event handlers, not during render."
+          "doc": "A new, unsaved document with a fresh id and default fields. In a\n`single` collection the id and slug are always the collection's name.\nCall it from event handlers, not during render."
         }
       ]
     },
@@ -3237,6 +3244,13 @@
           "readonly": false,
           "type": "boolean",
           "doc": "Documents only editors read, such as the `members` that `allowMembers`\nchecks: `createContentServer`'s `list` and `get` answer `[]` and null\nto anyone not signed in. Server code reading `createContent` directly\nstill sees them. A private collection has no `url`. Default false."
+        },
+        {
+          "name": "single",
+          "optional": true,
+          "readonly": false,
+          "type": "boolean",
+          "doc": "The collection is one document, such as a site's settings (name,\nphone, address): the admin opens its form straight from the rail, with\nno list, new or delete, and `content.single(collection)` (or\n`useSingle` in a layout) reads it, falling back to the fields'\ndefaults until it is first saved. The document's id and slug are the\ncollection's name, so it is stored at `<name>/<name>.json`. A single\ncollection has no `url` and isn't `orderable`. Default false."
         }
       ]
     },
@@ -3563,6 +3577,13 @@
           "readonly": false,
           "type": "(collection: Collection<F>, ref: DocRef) => Promise<Doc<InferFields<F>> | null>",
           "doc": "One document of the collection, or null."
+        },
+        {
+          "name": "single",
+          "optional": false,
+          "readonly": false,
+          "type": "(collection: Collection<F>) => Promise<Doc<InferFields<F>>>",
+          "doc": "The document of a `single` collection: as stored, or a new one with\nthe fields' defaults when it hasn't been saved yet (or the reader may\nnot see it, as with a private collection). Never null."
         }
       ]
     },
@@ -5666,6 +5687,26 @@
       "returns": "RenderedPage",
       "examples": [
         "```tsx\nfunction Analytics() {\n  const page = useRenderedPage();\n  return <script src=\"https://stats.example.com/script.js\" nonce={page.nonce} defer />;\n}\n```"
+      ]
+    },
+    {
+      "name": "useSingle",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "The fields of a `single` collection's document, such as the site's\nsettings, for layouts and components: an accessor to read in JSX or a\nmemo (under `<Loading>`, like any content read). They are the fields'\ndefaults until the document is first saved.",
+      "signature": "function useSingle<F extends Readonly<Record<string, AnyField>>>(collection: Collection<F>): () => InferFields<F>",
+      "params": [
+        {
+          "name": "collection",
+          "type": "Collection<F>",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "() => InferFields<F>",
+      "examples": [
+        "```tsx\nconst site = useSingle(settings);\nreturn <footer>{site().phone}</footer>;\n```"
       ]
     },
     {

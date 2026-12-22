@@ -81,7 +81,7 @@ export {
   type DocSummary,
   type ValidateDocResult,
 } from './doc.ts';
-export { ContentContext, contentReader, useContent, type ContentReader } from './content.ts';
+export { ContentContext, contentReader, useContent, useSingle, type ContentReader } from './content.ts';
 export { normalizeEntries, validateEntries, type EntryIssue, type PageEntry } from './entries.ts';
 export { ClientScripts, useRenderedPage, type RenderedPage } from './ClientScripts.tsx';
 export { PageView, type PageViewProps } from './PageView.tsx';
