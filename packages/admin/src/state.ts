@@ -26,6 +26,8 @@ export interface EditorStore {
   select(target: Target | null): void;
   /** Sets the document's slug (checked when saving). */
   setSlug(slug: string): void;
+  /** Takes the document off the site, or puts it back (when saved). */
+  setHidden(hidden: boolean): void;
   /**
    * Adds an entry of the named brick with its default data at `index`
    * (default: the end) and selects it. Returns the new id, or undefined if
@@ -104,6 +106,12 @@ export function createEditorStore(bricks: () => readonly AnyBrick[], collection:
     setSlug(slug) {
       setState((s) => {
         s.doc.slug = slug;
+      });
+    },
+    setHidden(hidden) {
+      setState((s) => {
+        if (hidden) s.doc.hidden = true;
+        else delete s.doc.hidden;
       });
     },
     addEntry(brickName, index) {

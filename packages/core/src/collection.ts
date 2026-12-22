@@ -111,6 +111,16 @@ export interface CollectionDefinition<F extends Fields> {
    * collection has no `url` and isn't `orderable`. Default false.
    */
   single?: boolean;
+  /**
+   * Whether editors can take a document off the site without deleting it:
+   * the admin's top bar gets a "Published" switch and its lists mark
+   * hidden documents. `list`, `get`, the sitemap and brick forms leave
+   * hidden documents out, for signed-in editors on the site too; the admin
+   * reads them with `hidden: true`. New documents start published, and so
+   * are those stored before. A single collection can't be publishable.
+   * Default false.
+   */
+  publishable?: boolean;
 }
 
 /** A registered collection. Its `SchemaOps` apply to a document's `fields` (keys outside the schema are kept). */
@@ -134,6 +144,8 @@ export interface Collection<F extends Fields = Fields> extends SchemaOps<F> {
   readonly private: boolean;
   /** Whether the collection is one document, whose id and slug are its name (see `CollectionDefinition.single`). */
   readonly single: boolean;
+  /** Whether documents can be hidden from the site (see `CollectionDefinition.publishable`). */
+  readonly publishable: boolean;
   /** A document's path on the site, from `url`; undefined without one. */
   urlOf(doc: { slug: string }): string | undefined;
   /** A document's label in lists: its title field, or its slug when that is empty or there is no title field. */
@@ -181,6 +193,7 @@ export function defineCollection<const F extends Fields>(def: CollectionDefiniti
   if (def.single) {
     if (def.url !== undefined) throw new Error(`${where}: a single collection has no url (render its one document from a layout)`);
     if (def.orderable) throw new Error(`${where}: a single collection can't be orderable`);
+    if (def.publishable) throw new Error(`${where}: a single collection can't be publishable (the site always has its document)`);
     if (!isValidSlug(def.name)) throw new Error(`${where}: a single collection's name is its document's slug, so it must be a valid slug`);
   }
   const single = def.single ?? false;
@@ -200,6 +213,7 @@ export function defineCollection<const F extends Fields>(def: CollectionDefiniti
     canWrite: def.canWrite,
     private: def.private ?? false,
     single,
+    publishable: def.publishable ?? false,
     ...ops,
     urlOf(doc) {
       return urlFor({ url: def.url, home: def.home }, doc);

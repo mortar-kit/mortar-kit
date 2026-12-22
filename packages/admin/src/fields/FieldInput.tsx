@@ -9,6 +9,7 @@ import { AssetPicker } from '../AssetLibrary.tsx';
 import common from '../common.module.css';
 import { useAdmin, type AdminApi } from '../context.ts';
 import { ChevronIcon, DownIcon, FileIcon, PlusIcon, TrashIcon, UpIcon } from '../icons.tsx';
+import { listAll } from '../reads.ts';
 import type { Path } from '../state.ts';
 import styles from './FieldInput.module.css';
 import { useForm } from './context.ts';
@@ -205,7 +206,7 @@ function ReferencePicker(props: InputProps & { admin: AdminApi }) {
   const name = () => props.info.collection ?? '';
   const target = createMemo(() => props.admin.collections.find((c) => c.name === name()));
   // Each picker reads on its own: no promise shared between components.
-  const docs = createMemo(() => props.admin.content.list(name()));
+  const docs = createMemo(() => listAll(props.admin.content, target() ?? { name: name() }));
   const value = () => asString(props.value);
   const missing = () => value() !== '' && !docs().some((d) => d.id === value());
   return (
@@ -229,7 +230,7 @@ function ReferencePicker(props: InputProps & { admin: AdminApi }) {
               <For each={docs()}>
                 {(d) => (
                   <option value={d.id} selected={value() === d.id}>
-                    {target()?.titleOf(d) ?? d.slug}
+                    {(target()?.titleOf(d) ?? d.slug) + (d.hidden ? ' (hidden)' : '')}
                   </option>
                 )}
               </For>

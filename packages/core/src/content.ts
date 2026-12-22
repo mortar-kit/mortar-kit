@@ -83,5 +83,6 @@ function plain(options: ListOptions): ListOptions {
   }
   if (options.sort !== undefined) out.sort = options.sort.order === undefined ? { field: options.sort.field } : options.sort;
   if (options.limit !== undefined) out.limit = options.limit;
+  if (options.hidden !== undefined) out.hidden = options.hidden;
   return out;
 }

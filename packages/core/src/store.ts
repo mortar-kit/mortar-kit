@@ -56,13 +56,19 @@ export interface ListOptions {
   sort?: SortOrder;
   /** At most this many documents: an integer from 1 to 100. */
   limit?: number;
+  /**
+   * List the hidden documents of a `publishable` collection too (each has
+   * `hidden: true`). They are left out by default. `createContentServer`
+   * honours this for signed-in editors only.
+   */
+  hidden?: boolean;
 }
 
 /** Reading documents by collection name: what bricks, layouts and routes need. */
 export interface ContentSource {
   /** Documents of a collection, without their bodies. */
   list(collection: string, options?: ListOptions): Promise<DocSummary[]>;
-  /** One document, or null if there is none. */
+  /** One document, or null if there is none (or it is hidden and `ref` doesn't ask for those). */
   get(collection: string, ref: DocRef): Promise<Doc | null>;
   /**
    * Called before each brick load, where reads are tracked: read a signal
@@ -300,21 +306,21 @@ export function createContent(options: ContentOptions): Content & Pick<Required<
     async list(name, listOptions) {
       const c = need(name);
       // null too: a trailing undefined argument arrives as null through a GET server function.
-      const { where, sort, limit } = checkListOptions(c, listOptions ?? {});
-      const docs = (await all(c)).filter((doc) => Object.entries(where).every(([key, value]) => valueOf(doc, key) === value));
+      const { where, sort, limit, hidden } = checkListOptions(c, listOptions ?? {});
+      const docs = (await all(c)).filter((doc) => (hidden || !doc.hidden) && Object.entries(where).every(([key, value]) => valueOf(doc, key) === value));
       docs.sort(sort ? bySort(sort) : manualOrder(c));
       return docs.slice(0, limit).map((doc) => withUrls(c, withoutBody(doc)));
     },
 
     async get(name, ref) {
       const c = need(name);
+      const shown = (doc: Doc | undefined) => (doc && (ref.hidden === true || !doc.hidden) ? withUrls(c, doc) : null);
       if ('slug' in ref) {
         if (typeof ref.slug !== 'string' || !isValidSlug(ref.slug)) return null;
         const raw = await store.get(c.name, ref.slug);
-        return raw === undefined ? null : withUrls(c, normalizeDoc(c, bricks, raw));
+        return raw === undefined ? null : shown(normalizeDoc(c, bricks, raw));
       }
-      const doc = (await all(c)).find((d) => d.id === ref.id);
-      return doc ? withUrls(c, doc) : null;
+      return shown((await all(c)).find((d) => d.id === ref.id));
     },
 
     async runAction(ref, form, runOptions = {}) {
@@ -328,7 +334,8 @@ export function createContent(options: ContentOptions): Content & Pick<Required<
         form = data;
       }
       if (!(form instanceof FormData)) throw new Error('Mortar: an action needs a posted form');
-      const doc = (await all(c)).find((d) => d.id === r.doc);
+      // A hidden document isn't on the site, so neither is its form.
+      const doc = (await all(c)).find((d) => d.id === r.doc && !d.hidden);
       const entry = doc?.entries?.find((e) => e.id === r.entry);
       const brick = entry ? byBrick.get(entry.brick) : undefined;
       if (!entry || !brick?.action) throw new Error('Mortar: that form names no entry with an action');
@@ -665,7 +672,7 @@ function manualOrder(c: AnyCollection): (a: Doc, b: Doc) => number {
  * Checks list options from an untrusted caller and fills in the defaults.
  * `sort` is null for an orderable collection's manual order. Throws on bad options.
  */
-function checkListOptions(c: AnyCollection, o: ListOptions): { where: Record<string, unknown>; sort: Required<SortOrder> | null; limit: number | undefined } {
+function checkListOptions(c: AnyCollection, o: ListOptions): { where: Record<string, unknown>; sort: Required<SortOrder> | null; limit: number | undefined; hidden: boolean } {
   const known = (key: string) => key === 'id' || key === 'slug' || Object.hasOwn(c.fields, key);
   if (typeof o !== 'object' || o === null) throw new Error('List options must be an object');
   const where = o.where ?? {};
@@ -675,11 +682,12 @@ function checkListOptions(c: AnyCollection, o: ListOptions): { where: Record<str
     if (!['string', 'number', 'boolean'].includes(typeof value)) throw new Error(`where.${key} must be a string, number or boolean`);
   }
   if (o.limit !== undefined && !(Number.isInteger(o.limit) && o.limit >= 1 && o.limit <= 100)) throw new Error('limit must be an integer from 1 to 100');
-  if (!o.sort && c.orderable) return { where, sort: null, limit: o.limit };
+  const hidden = o.hidden === true;
+  if (!o.sort && c.orderable) return { where, sort: null, limit: o.limit, hidden };
   const sort = o.sort ? { field: o.sort.field, order: o.sort.order ?? 'asc' } : c.sort;
   if (typeof sort.field !== 'string' || !known(sort.field)) throw new Error(`Cannot sort ${c.name} by unknown field "${String(sort.field)}"`);
   if (sort.order !== 'asc' && sort.order !== 'desc') throw new Error(`sort.order must be 'asc' or 'desc'`);
-  return { where, sort, limit: o.limit };
+  return { where, sort, limit: o.limit, hidden };
 }
 
 function valueOf(doc: Doc, key: string): unknown {

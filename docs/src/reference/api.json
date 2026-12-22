@@ -402,6 +402,13 @@
           "doc": "Sets the document's slug (checked when saving)."
         },
         {
+          "name": "setHidden",
+          "optional": false,
+          "readonly": false,
+          "type": "(hidden: boolean) => void",
+          "doc": "Takes the document off the site, or puts it back (when saved)."
+        },
+        {
           "name": "addEntry",
           "optional": false,
           "readonly": false,
@@ -3218,6 +3225,13 @@
           "doc": "Whether the collection is one document, whose id and slug are its name (see `CollectionDefinition.single`)."
         },
         {
+          "name": "publishable",
+          "optional": false,
+          "readonly": true,
+          "type": "boolean",
+          "doc": "Whether documents can be hidden from the site (see `CollectionDefinition.publishable`)."
+        },
+        {
           "name": "urlOf",
           "optional": false,
           "readonly": false,
@@ -3338,6 +3352,13 @@
           "readonly": false,
           "type": "boolean",
           "doc": "The collection is one document, such as a site's settings (name,\nphone, address): the admin opens its form straight from the rail, with\nno list, new or delete, and `content.single(collection)` (or\n`useSingle` in a layout) reads it, falling back to the fields'\ndefaults until it is first saved. The document's id and slug are the\ncollection's name, so it is stored at `<name>/<name>.json`. A single\ncollection has no `url` and isn't `orderable`. Default false."
+        },
+        {
+          "name": "publishable",
+          "optional": true,
+          "readonly": false,
+          "type": "boolean",
+          "doc": "Whether editors can take a document off the site without deleting it:\nthe admin's top bar gets a \"Published\" switch and its lists mark\nhidden documents. `list`, `get`, the sitemap and brick forms leave\nhidden documents out, for signed-in editors on the site too; the admin\nreads them with `hidden: true`. New documents start published, and so\nare those stored before. A single collection can't be publishable.\nDefault false."
         }
       ]
     },
@@ -3424,7 +3445,7 @@
           "optional": false,
           "readonly": false,
           "type": "(collection: string, ref: DocRef) => Promise<Doc<Record<string, unknown>> | null>",
-          "doc": "One document, or null if there is none."
+          "doc": "One document, or null if there is none (or it is hidden and `ref` doesn't ask for those)."
         },
         {
           "name": "track",
@@ -3788,7 +3809,7 @@
           "optional": false,
           "readonly": false,
           "type": "(collection: string, ref: DocRef) => Promise<Doc<Record<string, unknown>> | null>",
-          "doc": "One document, or null if there is none."
+          "doc": "One document, or null if there is none (or it is hidden and `ref` doesn't ask for those)."
         },
         {
           "name": "track",
@@ -4097,6 +4118,13 @@
           "readonly": false,
           "type": "PageEntry[]",
           "doc": "Brick entries; always an array when the collection has a body."
+        },
+        {
+          "name": "hidden",
+          "optional": true,
+          "readonly": false,
+          "type": "true",
+          "doc": "True when an editor has taken the document off the site, in a\n`publishable` collection. Absent on a published one, so documents\nstored before the collection was publishable count as published."
         }
       ]
     },
@@ -4121,8 +4149,8 @@
       "module": "@mortar-kit/core",
       "deprecated": false,
       "kind": "type",
-      "summary": "Which document: by id or by slug.",
-      "signature": "type DocRef = { id: string } | { slug: string }"
+      "summary": "Which document: by id or by slug. A hidden document of a `publishable`\ncollection is only found with `hidden: true`, which\n`createContentServer` honours for signed-in editors only.",
+      "signature": "type DocRef = ({ id: string } | { slug: string }) & { hidden?: boolean }"
     },
     {
       "name": "DocSummary",
@@ -4926,6 +4954,13 @@
           "readonly": false,
           "type": "number",
           "doc": "At most this many documents: an integer from 1 to 100."
+        },
+        {
+          "name": "hidden",
+          "optional": true,
+          "readonly": false,
+          "type": "boolean",
+          "doc": "List the hidden documents of a `publishable` collection too (each has\n`hidden: true`). They are left out by default. `createContentServer`\nhonours this for signed-in editors only."
         }
       ]
     },
@@ -4951,7 +4986,7 @@
       "module": "@mortar-kit/core",
       "deprecated": false,
       "kind": "function",
-      "summary": "Coerces unknown data (a stored file, data from props) into a document that\nrenders and edits safely. A missing or invalid id falls back to the slug,\nso hand-written files need none (the next save stores it). With a body,\nentries are normalized; without one, stored entries are kept as plain\nJSON but never rendered, so turning `body` off loses nothing. A\n`position` is kept when it is a finite number. The input\nis never modified.",
+      "summary": "Coerces unknown data (a stored file, data from props) into a document that\nrenders and edits safely. A missing or invalid id falls back to the slug,\nso hand-written files need none (the next save stores it). With a body,\nentries are normalized; without one, stored entries are kept as plain\nJSON but never rendered, so turning `body` off loses nothing. A\n`position` is kept when it is a finite number, and `hidden` when it is\ntrue and the collection is `publishable`. The input is never modified.",
       "signature": "function normalizeDoc(collection: AnyCollection, bricks: readonly AnyBrick[], raw: unknown): Doc",
       "params": [
         {
@@ -5991,7 +6026,7 @@
       "module": "@mortar-kit/core",
       "deprecated": false,
       "kind": "function",
-      "summary": "Checks a document before it is saved: its id and slug (not one of the\ncollection's reserved slugs), its fields against the collection's schema\n(issues at `['fields', ...]`), and with a body its entries. Unknown\ntop-level keys are dropped, and so is `position` (`createContent` keeps\nthe stored one). Whether the slug is free is the store's\nquestion, not this one.",
+      "summary": "Checks a document before it is saved: its id and slug (not one of the\ncollection's reserved slugs), its fields against the collection's schema\n(issues at `['fields', ...]`), with a body its entries, and in a\n`publishable` collection its `hidden` flag. Unknown\ntop-level keys are dropped, and so is `position` (`createContent` keeps\nthe stored one). Whether the slug is free is the store's\nquestion, not this one.",
       "signature": "function validateDoc(collection: AnyCollection, bricks: readonly AnyBrick[], raw: unknown): ValidateDocResult",
       "params": [
         {

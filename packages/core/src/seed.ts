@@ -37,7 +37,7 @@ export interface SeedResult {
 export async function seed(content: Content, docs: Readonly<Record<string, readonly SeedDoc[]>>): Promise<SeedResult> {
   const result: SeedResult = { seeded: [], skipped: [] };
   for (const [collection, list] of Object.entries(docs)) {
-    if ((await content.list(collection, { limit: 1 })).length > 0) {
+    if ((await content.list(collection, { limit: 1, hidden: true })).length > 0) {
       result.skipped.push(collection);
       continue;
     }

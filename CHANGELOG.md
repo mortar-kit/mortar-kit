@@ -25,6 +25,13 @@ an existing site from building or starting.
   name, and `useSingle(collection)` in layouts (or
   `content.single(collection)` in a brick's `load`) reads it, with the
   fields' defaults until it is first saved.
+- `defineCollection({ publishable: true })`: editors take a document off
+  the site without deleting it, with a **Published** switch in the admin's
+  top bar; its lists mark hidden documents. `content.list`, `content.get`,
+  the sitemap and brick forms leave hidden documents out, for signed-in
+  editors on the site too. `list(collection, { hidden: true })` and
+  `get(collection, { slug, hidden: true })` include them, which the content
+  server allows editors only. Documents already stored stay published.
 - `mortarSite({ theme })` in `@mortar-kit/admin/vite`: the Vite setup of a
   whole site. It includes `@solidjs/vite-plugin`, writes the server and
   client entries (public pages without JavaScript, islands included), and

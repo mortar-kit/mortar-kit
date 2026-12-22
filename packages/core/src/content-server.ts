@@ -194,7 +194,7 @@ export function createContentServer<User = unknown>(options: ContentServerOption
         const write: ContentWrite<User> = { user, action, ...target };
         // A document write: both rules see the document as stored, to scope by it.
         if (target.collection !== undefined && target.id !== undefined) {
-          write.stored = await content.get(target.collection, { id: target.id });
+          write.stored = await content.get(target.collection, { id: target.id, hidden: true });
         }
         const allowed =
           (!options.canWrite || (await options.canWrite(write))) &&
@@ -271,6 +271,8 @@ export function createContentServer<User = unknown>(options: ContentServerOption
         // Filtering or sorting by a private field would tell its values.
         if (listsByPrivateField(c, listOptions)) throw new Error(`Mortar: ${c.label} can't be listed by a private field`);
       }
+      // Hidden documents are for the admin: anyone else asking gets the published ones.
+      if (listOptions?.hidden && !(await isEditor())) listOptions = { ...listOptions, hidden: false };
       const docs = await (listOptions === undefined || listOptions === null ? content.list(collection) : content.list(collection, listOptions));
       return editor || !c ? docs : docs.map((doc) => publicDoc(c, content.bricks ?? [], doc));
     },
@@ -278,6 +280,7 @@ export function createContentServer<User = unknown>(options: ContentServerOption
       const c = collectionNamed(collection);
       const editor = c && hasPrivate(c) ? await isEditor() : true;
       if (c?.private && !editor) return null;
+      if (ref?.hidden && !(await isEditor())) ref = { ...ref, hidden: false };
       const doc = await content.get(collection, ref);
       return editor || !c || !doc ? doc : publicDoc(c, content.bricks ?? [], doc);
     },
