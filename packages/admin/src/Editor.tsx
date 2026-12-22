@@ -186,6 +186,12 @@ export function Editor(props: EditorProps) {
           </Show>
         </div>
         <div class={styles.actions}>
+          <Show when={props.collection.publishable}>
+            <label class={styles.published} title="Hidden documents stay here in the admin but aren't on the site">
+              <input type="checkbox" role="switch" checked={!editor.state.doc.hidden} onChange={(e) => editor.setHidden(!e.currentTarget.checked)} />
+              Published
+            </label>
+          </Show>
           <Show when={props.onRemove}>
             {(onRemove) => (
               <button type="button" class={styles.delete} aria-label="Delete" title="Delete this document" onClick={() => onRemove()()}>

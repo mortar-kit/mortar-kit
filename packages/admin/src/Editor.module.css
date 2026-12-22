@@ -314,6 +314,17 @@
   gap: 0.5rem;
   margin-left: auto;
 }
+.published {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.published input {
+  margin: 0;
+  accent-color: var(--mortar-accent);
+}
 .delete {
   display: grid;
   place-items: center;

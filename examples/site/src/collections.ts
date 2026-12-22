@@ -34,6 +34,8 @@ export const posts = defineCollection({
   body: true,
   sort: { field: 'date', order: 'desc' },
   url: '/posts/:slug',
+  // Editors can take a post off the site without deleting it.
+  publishable: true,
 });
 
 export const categories = defineCollection({
@@ -61,6 +63,7 @@ export const products = defineCollection({
   // Put in order by hand in the admin; the product grid lists them in that order.
   orderable: true,
   url: '/products/:slug',
+  publishable: true,
 });
 
 /**

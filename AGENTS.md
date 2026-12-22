@@ -14,8 +14,8 @@ further construction puns).
   `v.metadata({ mortar: FieldInfo })`. Validation is Valibot's. `fields.date`
   stores `YYYY-MM-DD`; `fields.reference({ collection })` stores the target
   document's **id** (never its slug), so renames keep links.
-- **Collections**: `defineCollection({ name, label, fields, body?, title?, sort?, orderable?, reservedSlugs? })`.
-  A document (type `Doc`, not `Document`) is `{ id, slug, position?, fields, entries? }`:
+- **Collections**: `defineCollection({ name, label, fields, body?, title?, sort?, orderable?, publishable?, reservedSlugs? })`.
+  A document (type `Doc`, not `Document`) is `{ id, slug, position?, fields, entries?, hidden? }`:
   `entries` is its body when the collection has `body: true`. Pages are not
   built in: a site declares its own `pages` collection (Mortar ships no
   collections, like no bricks). Keys of `fields` outside the schema are kept;
@@ -32,6 +32,15 @@ further construction puns).
   move or new-document save (no migration). `Content.move` is optional on
   the interface (the admin hides reorder controls without it);
   `createContent` always has it.
+- **Published or hidden** (2026-12-22): `publishable: true` lets editors
+  hide a document: a top-level `hidden: true`, stored only while hidden (no
+  migration), set by the admin's Published switch and saved like any edit.
+  Reads leave hidden documents out *by default* (`list`, `get`, so routes,
+  loads, the preview's bricks, the sitemap; `runAction` refuses them), and
+  `{ hidden: true }` in the list options or the `DocRef` includes them;
+  `createContentServer` drops that option for anyone but an editor. The
+  admin reads through `reads.ts`, which asks for them. Code that must see
+  every document (seeding, `canWrite`'s `stored`) has to ask too.
 - **URLs** (2026-11-23): a collection's optional `url` pattern (one `:slug`
   segment, router syntax; `home` names the slug at the prefix, e.g. `/`)
   is the one place a document's address is written: the app's routes take

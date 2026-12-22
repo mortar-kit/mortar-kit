@@ -1,5 +1,5 @@
 // The document model: one item of a collection (a post, a product, a page).
-// Plain JSON: `{ id, slug, position?, fields, entries? }`. Also the two
+// Plain JSON: `{ id, slug, position?, fields, entries?, hidden? }`. Also the two
 // checks every document goes through: normalize when loading (be
 // forgiving, never crash) and validate when saving (be strict, report
 // every problem).
@@ -23,13 +23,23 @@ export interface Doc<F = Record<string, unknown>> {
   fields: F;
   /** Brick entries; always an array when the collection has a body. */
   entries?: PageEntry[];
+  /**
+   * True when an editor has taken the document off the site, in a
+   * `publishable` collection. Absent on a published one, so documents
+   * stored before the collection was publishable count as published.
+   */
+  hidden?: true;
 }
 
 /** A document without its body, as lists return it. */
 export type DocSummary<F = Record<string, unknown>> = Omit<Doc<F>, 'entries'>;
 
-/** Which document: by id or by slug. */
-export type DocRef = { id: string } | { slug: string };
+/**
+ * Which document: by id or by slug. A hidden document of a `publishable`
+ * collection is only found with `hidden: true`, which
+ * `createContentServer` honours for signed-in editors only.
+ */
+export type DocRef = ({ id: string } | { slug: string }) & { hidden?: boolean };
 
 /**
  * A problem found when validating a document. With `entryId`, `path` points
@@ -60,8 +70,8 @@ export function isValidDocId(id: string): boolean {
  * so hand-written files need none (the next save stores it). With a body,
  * entries are normalized; without one, stored entries are kept as plain
  * JSON but never rendered, so turning `body` off loses nothing. A
- * `position` is kept when it is a finite number. The input
- * is never modified.
+ * `position` is kept when it is a finite number, and `hidden` when it is
+ * true and the collection is `publishable`. The input is never modified.
  */
 export function normalizeDoc(collection: AnyCollection, bricks: readonly AnyBrick[], raw: unknown): Doc {
   const source = isRecord(raw) ? raw : {};
@@ -71,13 +81,16 @@ export function normalizeDoc(collection: AnyCollection, bricks: readonly AnyBric
   if (typeof source.position === 'number' && Number.isFinite(source.position)) doc.position = source.position;
   if (collection.body) doc.entries = normalizeEntries(bricks, source.entries);
   else if (Array.isArray(source.entries)) doc.entries = toJson(source.entries, 'drop') as PageEntry[];
+  // Last, where the editor's toggle adds it: "unsaved changes" compares documents as JSON.
+  if (collection.publishable && source.hidden === true) doc.hidden = true;
   return doc;
 }
 
 /**
  * Checks a document before it is saved: its id and slug (not one of the
  * collection's reserved slugs), its fields against the collection's schema
- * (issues at `['fields', ...]`), and with a body its entries. Unknown
+ * (issues at `['fields', ...]`), with a body its entries, and in a
+ * `publishable` collection its `hidden` flag. Unknown
  * top-level keys are dropped, and so is `position` (`createContent` keeps
  * the stored one). Whether the slug is free is the store's
  * question, not this one.
@@ -110,8 +123,12 @@ export function validateDoc(collection: AnyCollection, bricks: readonly AnyBrick
     entries = Array.isArray(raw.entries) ? (toJson(raw.entries, 'fail') as PageEntry[] | undefined) : undefined;
     if (!entries) issues.push({ path: ['entries'], message: NOT_JSON });
   }
+  if (collection.publishable && raw.hidden !== undefined && typeof raw.hidden !== 'boolean') {
+    issues.push({ path: ['hidden'], message: 'hidden must be true or false' });
+  }
   if (issues.length > 0) return { success: false, issues };
   const doc: Doc = { id, slug, fields };
   if (entries) doc.entries = entries;
+  if (collection.publishable && raw.hidden === true) doc.hidden = true;
   return { success: true, doc };
 }

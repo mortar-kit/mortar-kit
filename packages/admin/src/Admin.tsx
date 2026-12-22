@@ -32,6 +32,7 @@ import common from './common.module.css';
 import { errorMessage } from './errors.ts';
 import { CloseIcon, DownIcon, GripIcon, UpIcon } from './icons.tsx';
 import { Mark } from './Mark.tsx';
+import { getAny, listAll } from './reads.ts';
 import { referrerLabel } from './referrer.ts';
 
 /** The asset library's filters, in the panel. */
@@ -83,7 +84,7 @@ export function Admin(props: AdminProps) {
   const collection = createMemo(() => byName().get(loc().collection));
   const list = createMemo(() => {
     const c = collection();
-    return c && !inAssets() ? props.content.list(c.name) : [];
+    return c && !inAssets() ? listAll(props.content, c) : [];
   });
 
   // A new document not saved yet. A plain variable for the open document (so
@@ -102,9 +103,9 @@ export function Admin(props: AdminProps) {
     const c = byName().get(name);
     if (!id || !c || inAssets()) return null;
     for (const d of [draft, pending]) if (d && d.collection === name && d.doc.id === id) return d.doc;
-    if (!c.single) return props.content.get(name, { id });
+    if (!c.single) return getAny(props.content, c, { id });
     // A single collection's document opens even before its first save, as a new one with default fields.
-    return props.content.get(name, { id }).then((found) => {
+    return getAny(props.content, c, { id }).then((found) => {
       if (found) return found;
       draft = { collection: name, doc: c.create(name) };
       return draft.doc;
@@ -265,7 +266,8 @@ export function Admin(props: AdminProps) {
   /** A link ⌘/Ctrl-clicked in the preview: open the document it shows, or a new tab. */
   const followLink = async (url: URL) => {
     const target = props.resolveLink ? props.resolveLink(url) : resolveUrl(props.collections, url);
-    const found = target && byName().has(target.collection) ? await props.content.get(target.collection, { slug: target.slug }) : null;
+    const c = target && byName().get(target.collection);
+    const found = target && c ? await getAny(props.content, c, { slug: target.slug }) : null;
     if (target && found) void go({ collection: target.collection, id: found.id });
     else window.open(url.href, '_blank', 'noopener');
   };
@@ -370,6 +372,10 @@ export function Admin(props: AdminProps) {
                                   onClick={() => openDoc(c().name, d().id)}
                                 >
                                   {c().titleOf(d())}
+                                  <Show when={d().hidden}>
+                                    {' '}
+                                    <span class={styles.new}>(hidden)</span>
+                                  </Show>
                                 </button>
                               </li>
                             }
@@ -411,6 +417,10 @@ export function Admin(props: AdminProps) {
                                 onClick={() => openDoc(c().name, d().id)}
                               >
                                 {c().titleOf(d())}
+                                <Show when={d().hidden}>
+                                  {' '}
+                                  <span class={styles.new}>(hidden)</span>
+                                </Show>
                               </button>
                               <div class={styles.rowActions}>
                                 <button
