@@ -1,10 +1,13 @@
 // `mortarKit()`: the Vite plugin that picks the admin's theme. The admin
 // imports `theme-slot.css` (empty, so the default tokens apply); with a
 // theme, the plugin serves that file with the theme's stylesheet instead.
-// Node-only: it runs in vite.config, never in a bundle.
+// `mortarSite()` (site-plugin.ts) is the whole Vite setup of a Mortar site.
+// Node-only: they run in vite.config, never in a bundle.
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
+
+export { mortarSite, type MortarSiteOptions } from './site-plugin.ts';
 
 /** A theme for the admin: what a theme package (e.g. `@mortar-kit/theme-midnight`) exports. */
 export interface MortarTheme {
@@ -26,7 +29,8 @@ export interface MortarKitOptions {
 const slot = fileURLToPath(new URL('./theme-slot.css', import.meta.url));
 
 /**
- * Mortar's Vite plugin. Add it next to `@solidjs/vite-plugin`:
+ * The admin's theme, for an app that sets up `@solidjs/vite-plugin` itself
+ * (`mortarSite` includes it):
  *
  * ```ts
  * import { mortarKit } from '@mortar-kit/admin/vite';

@@ -25,8 +25,47 @@ an existing site from building or starting.
   name, and `useSingle(collection)` in layouts (or
   `content.single(collection)` in a brick's `load`) reads it, with the
   fields' defaults until it is first saved.
+- `mortarSite({ theme })` in `@mortar-kit/admin/vite`: the Vite setup of a
+  whole site. It includes `@solidjs/vite-plugin`, writes the server and
+  client entries (public pages without JavaScript, islands included), and
+  turns the `server` your `src/server/mortar.ts` exports into server
+  functions, which the app reaches through `virtual:mortar`. A site no
+  longer needs its own entry files, `Root.tsx`, `ErrorPage.tsx`,
+  `islands.ts`, `actions.ts`, `content.ts`, `server-functions-setup.ts` or
+  `'use server'` content module. Optional: existing sites keep working as
+  they are. See **Upgrading** to switch.
+- `createContentServer` also returns `runAction` (brick forms, limited per
+  client to 10 posts in 10 minutes; `actions: { context, rateLimit,
+  clientKey }`), `getUser` and `getSignInMethods`.
+- `<SignInRoute>` in `@mortar-kit/admin/router`: the sign-in page as a route.
+- `@mortar-kit/core/site`: `siteClient(server)` and
+  `routerBrickActions(run)`, the same wiring for sites that don't use
+  `mortarSite`.
+- `clientAddress` and `createLimiter` are exported from `@mortar-kit/core`
+  (still from `@mortar-kit/auth` too).
 - `isLink(value)`: the check `fields.url` uses (http(s) URLs and site
   paths), for sites that take links elsewhere.
+
+### Upgrading
+
+Nothing has to change. To move an existing site to `mortarSite()`:
+
+1. In `vite.config.ts`, replace `solid({...})` and `mortarKit({...})` with
+   `mortarSite({ theme })`, and drop `ssr: { noExternal: true }`.
+2. Export `server` from `src/server/mortar.ts`, and pass what brick actions
+   need there: `createContentServer({ content, auth, actions: { context } })`.
+   Your own form limit can go.
+3. Delete `entry-server.tsx`, `entry-client.tsx`, `Root.tsx`,
+   `ErrorPage.tsx`, `islands.ts`, `actions.ts` (move its `ActionContext`
+   types beside the mailer), `content.ts`, `server-functions-setup.ts`,
+   `server/content.ts` and `server/session.ts`. Import from `virtual:mortar`
+   instead: `adminContent` is now `content`, `getMethods` is
+   `getSignInMethods`.
+4. Take `ContentContext` and `BrickActionsContext` out of `App.tsx`.
+5. If interactive bricks aren't in `src/bricks/`, in files named after them,
+   set `mortarSite({ bricks })`.
+6. Add `/// <reference types="@mortar-kit/admin/virtual-modules" />` to a
+   `.d.ts` file in `src`.
 
 ## 0.4.0 (2026-12-16)
 

@@ -50,8 +50,12 @@ further construction puns).
   `content/<collection>/<slug>.json` (the slug is the file name, not stored
   inside); listing reads the whole folder (fine for small sites).
 - **Content server** (2026-11-23): `createContentServer({ content, auth })`
-  (`core/server`) returns the 12 plain functions an app's `'use server'`
-  module re-exports one `export const` each (`list`, `get`, `save`,
+  (`core/server`) returns the site's plain server functions (`SiteServer`):
+  `runAction` (brick forms; `actions: { context, rateLimit, clientKey }`,
+  limited per client by `clientAddress`), `getUser`, `getSignInMethods`, and
+  the 12 content functions. `mortarSite` turns them into server functions (see
+  Site preset); by hand, an app's `'use server'` module re-exports them one
+  `export const` each (`list`, `get`, `save`,
   `remove`, `move`, `listAssets`, `uploadAsset` (one FormData),
   `removeAsset`, `updateAsset`, `listAssetFolders`, `saveAssetFolder`,
   `removeAssetFolder`). Writes call `auth.require` on the current request
@@ -72,6 +76,21 @@ further construction puns).
   onWrite })` (main entry) builds `source` (cached), `freshSource` and the
   admin's `content`; the router's `query` and `GET` are passed in, so core
   depends on neither.
+- **Site preset** (2026-12-22): `mortarSite({ theme, server, middleware,
+  bricks, hydrate, solid })` (`@mortar-kit/admin/vite`, `site-plugin.ts`) is a
+  site's whole Vite setup: it wraps `@solidjs/vite-plugin` and `mortarKit`.
+  The site keeps `Document.tsx`, `App.tsx` and `src/server/mortar.ts`
+  (exports `server`) and imports from `virtual:mortar` (`siteClient` in
+  `core/site`: `source`, `freshSource`, `content`, `brickActions`, `getUser`,
+  `getSignInMethods`). Thomas chose virtual modules, since `'use server'` is
+  skipped in node_modules. Generated modules have path-shaped ids
+  (`<root>/src/@mortar/*`, nothing on disk): the Solid plugin compiles
+  `src/**` only (never `\0` ids) and hashes the relative path into function
+  names. The entries must be real files in the Vite root, so they're written
+  to `node_modules/.mortar/`. `SiteRoot` (core/site) provides `ContentContext`
+  and `BrickActionsContext` around App. `SERVER_FUNCTIONS` must match
+  `SiteServer` (a test checks). `mortarKit()` alone stays for apps that wire
+  the Solid plugin themselves (the docs site).
 - **Assets** (2026-11-22): uploaded files live in a `BlobStore` adapter
   (`list/get/put/remove/url`), separate from `ContentStore`, passed to
   `createContent({ blobs })`, which checks type (extension allowlist, no
@@ -220,26 +239,21 @@ further construction puns).
   `url` that its router, links and `/sitemap.xml` use), bricks (two load
   data: latest posts, a product grid), and layouts (`src/layouts/`) shared by its
   routes and the admin preview. The contact-form brick has an `action` (see
-  Brick actions); `src/actions.ts` wires brick forms to the router, and
-  `src/server/mail.ts` gives actions a mailer, the inbox (`CONTACT_TO`) and
-  a per-client limit. Its entries are authored (`src/entry-server.tsx`,
-  `src/entry-client.tsx`, shared tree in `src/Root.tsx`) so public pages ship
-  **no JavaScript**: the server entry is `createRender({ manifest, app })`
-  from `@mortar-kit/core/render` (`hydrate` default `['/admin']`); other
-  pages render under `<NoHydration>` with `noScripts` and a CSS-only
-  manifest (`stylesOnly`), and `<ClientScripts>` in `Document.tsx` renders
-  nothing on them. It hands the page's settings to `<ClientScripts>` by
-  request (a WeakMap keyed by the request event's Request), never a context
-  provider, which would shift hydration keys; `useRenderedPage()` (core)
-  gives the app the same `{ hydrate, nonce }` for its own scripts. The contact form is an island
-  (see Islands): `src/entry-client.tsx` imports `src/islands.ts` on pages
-  with islands and `Root.tsx` otherwise, each lazily. Content is JSON files in
+  Brick actions); `src/server/mail.ts` gives actions a mailer and the inbox
+  (`CONTACT_TO`). `vite.config.ts` is `mortarSite({ theme })` (see Site
+  preset), so public pages ship **no JavaScript**: the generated server entry
+  is `createRender({ manifest, app })` from `@mortar-kit/core/render`
+  (`hydrate` default `['/admin']`); other pages render under `<NoHydration>`
+  with `noScripts` and a CSS-only manifest (`stylesOnly`), and
+  `<ClientScripts>` in `Document.tsx` renders nothing on them. It hands the
+  page's settings and the client entry's URL to `<ClientScripts>` by request
+  (WeakMaps keyed by the request event's Request), never a context provider,
+  which would shift hydration keys; `useRenderedPage()` (core) gives the app
+  the same `{ hydrate, nonce }` for its own scripts. The contact form is an
+  island (see Islands). Content is JSON files in
   `examples/site/content/<collection>/`: `src/server/mortar.ts` builds
-  `createContent` and `createContentServer`, the `'use server'` module
-  `src/server/content.ts` re-exports its functions (plus `runBrickAction`),
-  and `src/content.ts` wraps them with `contentClient` (GET reads: cached
-  router queries for routes, fresh for the admin). `src/server-functions-setup.ts`
-  imports `server/mortar.ts` so the upload body limit is set before any call.
+  `createContent` and `createContentServer`, and routes import from
+  `virtual:mortar`.
 - `docs`: the Mortar docs site (private app `mortar-docs`), written in
   Mortar. Collections `docs` (guides: section, position, brick body) and
   `pages` (home); bricks Markdown (marked), Callout, Figure, API entry, Hero, Cards.

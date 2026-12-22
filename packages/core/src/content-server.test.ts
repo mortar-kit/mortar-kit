@@ -7,10 +7,10 @@ import { provideRequestEvent } from '@solidjs/web/storage';
 import { describe, expect, it, vi } from 'vitest';
 
 import { createMemoryBlobStore } from './assets.ts';
-import { defineBrick } from './brick.ts';
+import { defineBrick, type ActionContext } from './brick.ts';
 import { defineCollection } from './collection.ts';
 import { contentClient } from './content-client.ts';
-import { createContentServer, type ContentServer } from './content-server.ts';
+import { createContentServer, type ActionServerOptions, type ContentServer, type SiteServer } from './content-server.ts';
 import { fields } from './fields.ts';
 import { createContent, createMemoryStore, type ListOptions } from './store.ts';
 
@@ -227,5 +227,54 @@ describe('createContentServer private data', () => {
     expect(await as(true, () => server.list('members'))).toHaveLength(1);
     expect(require).not.toHaveBeenCalled();
     expect(await createContentServer({ content, auth: false }).list('members')).toHaveLength(1);
+  });
+});
+
+describe('createContentServer for a whole site', () => {
+  const echo = defineBrick({
+    name: 'echo',
+    label: 'Echo',
+    schema: { to: fields.text({ label: 'To' }) },
+    action: ({ form, data, context }) => ({ said: form.get('said'), to: data.to, via: (context as { via?: string }).via }),
+    component: () => null,
+  });
+  const pages = defineCollection({ name: 'pages', label: 'Pages', fields: {}, body: true });
+  const ref = { collection: 'pages', doc: 'p1', entry: 'e1' };
+  const page = { id: 'p1', slug: 'home', fields: {}, entries: [{ brick: 'echo', id: 'e1', data: { to: 'inbox' } }] };
+  const site = (actions?: ActionServerOptions, auth: Parameters<typeof createContentServer>[0]['auth'] = false) =>
+    createContentServer({ content: createContent({ store: createMemoryStore({ pages: [page] }), collections: [pages], bricks: [echo] }), auth, actions });
+  const post = async (server: SiteServer, headers: Record<string, string> = {}) => {
+    const request = new Request('http://site.test/_server', { method: 'POST', headers });
+    const result: unknown = await provideRequestEvent(createRequestEvent(request), () => server.runAction(ref, new URLSearchParams({ said: 'hi' })));
+    return isResponseEnvelope(result) ? result.value : result;
+  };
+
+  it("runs a brick's action with the stored data and the site's context", async () => {
+    expect(await post(site({ context: { via: 'mailer' } as ActionContext }))).toEqual({ said: 'hi', to: 'inbox', via: 'mailer' });
+  });
+
+  it('limits form posts per client, by the address the proxy reports', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const server = site({ rateLimit: { max: 2, window: 60 } });
+    const from = (address: string) => post(server, { 'x-forwarded-for': address });
+    await from('6.6.6.1, 1.1.1.1');
+    await from('6.6.6.2, 1.1.1.1');
+    await expect(from('6.6.6.3, 1.1.1.1')).rejects.toThrow('Too many form posts');
+    await expect(from('2.2.2.2')).resolves.toBeTruthy();
+    for (let i = 0; i < 3; i++) await expect(post(server)).resolves.toBeTruthy(); // no proxy: not limited
+    const open = site({ rateLimit: false });
+    for (let i = 0; i < 12; i++) await expect(post(open, { 'x-forwarded-for': '1.1.1.1' })).resolves.toBeTruthy();
+    quiet.mockRestore();
+  });
+
+  it('tells who is signed in and how to sign in', async () => {
+    const google = { id: 'google', label: 'Continue with Google', input: 'button' as const, action: '/a', callback: '/a/callback' };
+    const user = async (request: Request) => (request.headers.get('cookie') === 'session=ok' ? { email: 'a@example.com' } : null);
+    const server = site(undefined, { require: async () => ({ email: 'a@example.com' }), user, methods: [google] });
+    expect(await as(true, () => server.getUser())).toEqual({ email: 'a@example.com' });
+    expect(await as(false, () => server.getUser())).toBeNull();
+    expect(await server.getSignInMethods()).toEqual([google]);
+    expect(await as(true, () => site().getUser())).toBeNull();
+    expect(await site().getSignInMethods()).toEqual([]);
   });
 });

@@ -5,10 +5,10 @@
 import type { Doc, DocOf } from '@mortar-kit/core';
 import type { JSX } from '@solidjs/web';
 import { PreviewPage } from '@mortar-kit/admin/preview';
+import { freshSource } from 'virtual:mortar';
 
 import { bricks } from '../bricks/index.ts';
 import { collections, type categories, type pages, type posts, type products } from '../collections.ts';
-import { freshSource } from '../content.ts';
 import { CategoryLayout } from '../layouts/CategoryLayout.tsx';
 import { PageLayout } from '../layouts/PageLayout.tsx';
 import { PostLayout } from '../layouts/PostLayout.tsx';

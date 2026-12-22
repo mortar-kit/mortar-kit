@@ -194,8 +194,8 @@ so; ask before building on them if it matters:
 - Async inside an island's component has no hydration data (static pages
   keep `noScripts`); only `load` results are carried. Lifting that means
   serializing just the zones' data.
-- Once settled, consider a Mortar helper for the example's
-  `entry-client.tsx` + `islands.ts` pattern, so sites don't copy it.
+- Done 2026-12-22: `mortarSite()` generates the entries and islands module,
+  so sites don't copy them (CLAUDE.md "Site preset").
 
 ### Collections, later
 

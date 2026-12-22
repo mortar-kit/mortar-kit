@@ -3,6 +3,7 @@
     "@mortar-kit/core",
     "@mortar-kit/core/server",
     "@mortar-kit/core/render",
+    "@mortar-kit/core/site",
     "@mortar-kit/admin",
     "@mortar-kit/admin/preview",
     "@mortar-kit/admin/router",
@@ -998,11 +999,55 @@
       "signature": "type AdminRouteProps = Omit<AdminProps, \"location\" | \"onNavigate\" | \"onDirtyChange\"> & { confirmLeave?: (question: string) => boolean }"
     },
     {
+      "name": "SignInRoute",
+      "module": "@mortar-kit/admin/router",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "`<SignIn>` as a route of a @solidjs/router app, at the auth's sign-in\npath (`/admin/sign-in`): the methods come from the server, and what\nhappened (an email sent, an emailed link, an error) from the search\nparameters the auth routes redirect with. Plain forms, so it works before\nthe page hydrates.",
+      "signature": "function SignInRoute(props: SignInRouteProps): Element",
+      "params": [
+        {
+          "name": "props",
+          "type": "SignInRouteProps",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "Element",
+      "examples": [
+        "```tsx\n// src/routes/sign-in.tsx\nimport { getSignInMethods } from 'virtual:mortar';\n\nexport default function SignInPage() {\n  return <SignInRoute getMethods={getSignInMethods} />;\n}\n```"
+      ]
+    },
+    {
+      "name": "SignInRouteProps",
+      "module": "@mortar-kit/admin/router",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "Props for `<SignInRoute>`.",
+      "signature": "interface SignInRouteProps",
+      "members": [
+        {
+          "name": "getMethods",
+          "optional": false,
+          "readonly": false,
+          "type": "() => Promise<readonly SignInMethod[]>",
+          "doc": "Reads the ways to sign in: `getSignInMethods` from `virtual:mortar`, or your own server function."
+        },
+        {
+          "name": "title",
+          "optional": true,
+          "readonly": false,
+          "type": "string",
+          "doc": "Heading. Default \"Sign in\"."
+        }
+      ]
+    },
+    {
       "name": "mortarKit",
       "module": "@mortar-kit/admin/vite",
       "deprecated": false,
       "kind": "function",
-      "summary": "Mortar's Vite plugin. Add it next to `@solidjs/vite-plugin`:\n\n```ts\nimport { mortarKit } from '@mortar-kit/admin/vite';\nimport midnight from '@mortar-kit/theme-midnight';\n\nexport default defineConfig({ plugins: [solid({ ... }), mortarKit({ theme: midnight })] });\n```",
+      "summary": "The admin's theme, for an app that sets up `@solidjs/vite-plugin` itself\n(`mortarSite` includes it):\n\n```ts\nimport { mortarKit } from '@mortar-kit/admin/vite';\nimport midnight from '@mortar-kit/theme-midnight';\n\nexport default defineConfig({ plugins: [solid({ ... }), mortarKit({ theme: midnight })] });\n```",
       "signature": "function mortarKit(options?: MortarKitOptions): Plugin",
       "params": [
         {
@@ -1023,6 +1068,78 @@
       "summary": "",
       "signature": "interface MortarKitOptions",
       "members": [
+        {
+          "name": "theme",
+          "optional": true,
+          "readonly": false,
+          "type": "MortarTheme | { default: MortarTheme }",
+          "doc": "The admin's theme: a theme package's export, as `import midnight from\n'@mortar-kit/theme-midnight'` or `require('@mortar-kit/theme-midnight')`\ngives it. Without one the admin uses its default look."
+        }
+      ]
+    },
+    {
+      "name": "mortarSite",
+      "module": "@mortar-kit/admin/vite",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "The Vite setup of a Mortar site, with nothing else to wire: it includes\n`@solidjs/vite-plugin` and the admin's theme. The site keeps\n`src/Document.tsx`, `src/App.tsx` (its router), `src/server/mortar.ts`\n(exporting `server`), and its bricks, collections and routes, and imports\nits content from `virtual:mortar`.\n\nEach page is sent as one settled document (`renderMode: 'async'`), and\n`vite build` writes a server that runs on its own: `node\ndist/server/node.js`, with no node_modules beside it.",
+      "signature": "function mortarSite(options?: MortarSiteOptions): PluginOption[]",
+      "params": [
+        {
+          "name": "options",
+          "type": "MortarSiteOptions",
+          "optional": true,
+          "doc": ""
+        }
+      ],
+      "returns": "PluginOption[]",
+      "examples": [
+        "```ts\n// vite.config.ts\nimport { mortarSite } from '@mortar-kit/admin/vite';\nimport midnight from '@mortar-kit/theme-midnight';\n\nexport default defineConfig({ plugins: [mortarSite({ theme: midnight })] });\n```"
+      ]
+    },
+    {
+      "name": "MortarSiteOptions",
+      "module": "@mortar-kit/admin/vite",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "Options for `mortarSite`. Paths are relative to the Vite root.",
+      "signature": "interface MortarSiteOptions extends MortarKitOptions",
+      "members": [
+        {
+          "name": "server",
+          "optional": true,
+          "readonly": false,
+          "type": "string",
+          "doc": "The server module that exports `server`, the site's\n`createContentServer(...)`. Default `./src/server/mortar.ts`. It loads\nbefore the first server-function call, so its upload limit applies."
+        },
+        {
+          "name": "middleware",
+          "optional": true,
+          "readonly": false,
+          "type": "string | false",
+          "doc": "The request middleware (`createMiddleware`). Default `./src/middleware.ts` when it exists; `false` for none."
+        },
+        {
+          "name": "bricks",
+          "optional": true,
+          "readonly": false,
+          "type": "string",
+          "doc": "Where the bricks are, for the ones that hydrate on public pages\n(`interactive: true`): a glob of files named after their brick, so a\npage downloads only the bricks it shows, or a module that exports\n`bricks`, as a list or as loaders by name. Default `./src/bricks/*.tsx`."
+        },
+        {
+          "name": "hydrate",
+          "optional": true,
+          "readonly": false,
+          "type": "boolean | readonly string[]",
+          "doc": "Which pages load JavaScript and hydrate whole: all, none, or these path prefixes. Default `['/admin']`."
+        },
+        {
+          "name": "solid",
+          "optional": true,
+          "readonly": false,
+          "type": "Partial<Options>",
+          "doc": "More options for `@solidjs/vite-plugin`; `start` and `serverFunctions` are merged with Mortar's."
+        },
         {
           "name": "theme",
           "optional": true,
@@ -1642,24 +1759,6 @@
       ]
     },
     {
-      "name": "clientAddress",
-      "module": "@mortar-kit/auth",
-      "deprecated": false,
-      "kind": "function",
-      "summary": "The client's address as the proxy in front of the server reports it:\nthe last `X-Forwarded-For` entry (the one the nearest proxy added;\nearlier ones come from the client and can be anything), else `X-Real-IP`.\nUndefined without either. Only meaningful behind a proxy that sets one\nof them: without one, the client sends whatever it likes.",
-      "signature": "function clientAddress(request: Request): string | undefined",
-      "params": [
-        {
-          "name": "request",
-          "type": "Request",
-          "optional": false,
-          "doc": ""
-        }
-      ],
-      "returns": "string | undefined",
-      "examples": []
-    },
-    {
       "name": "consoleMailer",
       "module": "@mortar-kit/auth",
       "deprecated": false,
@@ -1696,36 +1795,6 @@
       "examples": [
         "```ts\nconst auth = createAuth({\n  methods: [google({ clientId, clientSecret }), email({ mailer, store })],\n  authorize: allowEmails(['you@example.com', '*@example.com']),\n  secret: process.env.MORTAR_AUTH_SECRET!,\n});\n```"
       ]
-    },
-    {
-      "name": "createLimiter",
-      "module": "@mortar-kit/auth",
-      "deprecated": false,
-      "kind": "function",
-      "summary": "A fixed-window counter per key: returns 0 while the key is under `max`\nhits in the current window, else the milliseconds until it resets.\nExpired windows are swept as it goes, so memory stays bounded by the\nclients seen in one window.",
-      "signature": "function createLimiter(max: number, windowMs: number, now?: () => number): (key: string) => number",
-      "params": [
-        {
-          "name": "max",
-          "type": "number",
-          "optional": false,
-          "doc": ""
-        },
-        {
-          "name": "windowMs",
-          "type": "number",
-          "optional": false,
-          "doc": ""
-        },
-        {
-          "name": "now",
-          "type": "() => number",
-          "optional": true,
-          "doc": ""
-        }
-      ],
-      "returns": "(key: string) => number",
-      "examples": []
     },
     {
       "name": "createMiddleware",
@@ -2991,11 +3060,29 @@
       ]
     },
     {
+      "name": "clientAddress",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "The client's address as the proxy in front of the server reports it:\nthe last `X-Forwarded-For` entry (the one the nearest proxy added;\nearlier ones come from the client and can be anything), else `X-Real-IP`.\nUndefined without either. Only meaningful behind a proxy that sets one\nof them: without one, the client sends whatever it likes.",
+      "signature": "function clientAddress(request: Request): string | undefined",
+      "params": [
+        {
+          "name": "request",
+          "type": "Request",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "string | undefined",
+      "examples": []
+    },
+    {
       "name": "ClientScripts",
       "module": "@mortar-kit/core",
       "deprecated": false,
       "kind": "function",
-      "summary": "The hydration bootstrap and the client entry script, only on pages that\nhydrate. Put it in the document's `<head>`. `src` is the client entry as\nwritten in your source; the vite plugin rewrites it to the built file.",
+      "summary": "The hydration bootstrap and the client entry script, only on pages that\nhydrate. Put it in the document's `<head>`. `createRender` says where the\nclient entry is; `src` overrides it (outside createRender it defaults to\n`/src/entry-client.tsx`, which the vite plugin rewrites to the built file).",
       "signature": "function ClientScripts(props: { src?: string }): Element",
       "params": [
         {
@@ -3826,6 +3913,36 @@
         }
       ],
       "returns": "Content & Pick<Required<Content>, \"move\" | \"runAction\"> & { assets?: Required<Assets> }",
+      "examples": []
+    },
+    {
+      "name": "createLimiter",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "A fixed-window counter per key: returns 0 while the key is under `max`\nhits in the current window, else the milliseconds until it resets.\nExpired windows are swept as it goes, so memory stays bounded by the\nclients seen in one window.",
+      "signature": "function createLimiter(max: number, windowMs: number, now?: () => number): (key: string) => number",
+      "params": [
+        {
+          "name": "max",
+          "type": "number",
+          "optional": false,
+          "doc": ""
+        },
+        {
+          "name": "windowMs",
+          "type": "number",
+          "optional": false,
+          "doc": ""
+        },
+        {
+          "name": "now",
+          "type": "() => number",
+          "optional": true,
+          "doc": ""
+        }
+      ],
+      "returns": "(key: string) => number",
       "examples": []
     },
     {
@@ -5571,6 +5688,166 @@
       ]
     },
     {
+      "name": "SiteServer",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "Everything a site's server functions do: the content functions, brick\nforms and the admin's sign-in reads. What `createContentServer` returns,\nand what `mortarSite` (`@mortar-kit/admin/vite`) turns into server functions.",
+      "signature": "interface SiteServer<User = unknown> extends ContentServer",
+      "members": [
+        {
+          "name": "list",
+          "optional": false,
+          "readonly": false,
+          "type": "(collection: string, options?: ListOptions) => Promise<DocSummary[]>",
+          "doc": "Documents of a collection, without their bodies. Private fields are at their defaults (private collections empty) unless an editor is signed in."
+        },
+        {
+          "name": "get",
+          "optional": false,
+          "readonly": false,
+          "type": "(collection: string, ref: DocRef) => Promise<Doc<Record<string, unknown>> | null>",
+          "doc": "One document, or null. Private fields are at their defaults (private collections: null) unless an editor is signed in."
+        },
+        {
+          "name": "save",
+          "optional": false,
+          "readonly": false,
+          "type": "(collection: string, doc: Doc) => Promise<SaveResult>",
+          "doc": "Validates and stores a document (signed-in only)."
+        },
+        {
+          "name": "remove",
+          "optional": false,
+          "readonly": false,
+          "type": "(collection: string, id: string) => Promise<RemoveResult>",
+          "doc": "Deletes a document, unless others reference it (signed-in only)."
+        },
+        {
+          "name": "move",
+          "optional": false,
+          "readonly": false,
+          "type": "(collection: string, id: string, index: number) => Promise<void>",
+          "doc": "Moves a document of an orderable collection (signed-in only)."
+        },
+        {
+          "name": "listAssets",
+          "optional": false,
+          "readonly": false,
+          "type": "() => Promise<Asset[]>",
+          "doc": "Every uploaded file, newest first ([] without a blob store)."
+        },
+        {
+          "name": "uploadAsset",
+          "optional": false,
+          "readonly": false,
+          "type": "(form: FormData) => Promise<UploadResult>",
+          "doc": "Stores a file sent as form data: `file`, plus optional `folder`, `title` and `alt` (signed-in only)."
+        },
+        {
+          "name": "removeAsset",
+          "optional": false,
+          "readonly": false,
+          "type": "(key: string) => Promise<RemoveResult>",
+          "doc": "Deletes a file, unless documents use it (signed-in only)."
+        },
+        {
+          "name": "updateAsset",
+          "optional": false,
+          "readonly": false,
+          "type": "(key: string, details: AssetDetails) => Promise<UpdateAssetResult>",
+          "doc": "Sets a file's default title, alt text or folder (signed-in only)."
+        },
+        {
+          "name": "listAssetFolders",
+          "optional": false,
+          "readonly": false,
+          "type": "() => Promise<AssetFolder[]>",
+          "doc": "Every asset folder."
+        },
+        {
+          "name": "saveAssetFolder",
+          "optional": false,
+          "readonly": false,
+          "type": "(folder: { id?: string; name: string }) => Promise<FolderResult>",
+          "doc": "Creates or renames an asset folder (signed-in only)."
+        },
+        {
+          "name": "removeAssetFolder",
+          "optional": false,
+          "readonly": false,
+          "type": "(id: string) => Promise<void>",
+          "doc": "Deletes an asset folder; its files stay (signed-in only)."
+        },
+        {
+          "name": "runAction",
+          "optional": false,
+          "readonly": false,
+          "type": "(ref: EntryRef, form: FormData | URLSearchParams) => Promise<unknown>",
+          "doc": "Runs a brick's `action` with its posted form (`Content.runAction`). Open to all, limited per client."
+        },
+        {
+          "name": "getUser",
+          "optional": false,
+          "readonly": false,
+          "type": "() => Promise<User | null>",
+          "doc": "The signed-in editor, or null (also with `auth: false`)."
+        },
+        {
+          "name": "getSignInMethods",
+          "optional": false,
+          "readonly": false,
+          "type": "() => Promise<SiteSignInMethod[]>",
+          "doc": "The ways to sign in, for the sign-in page ([] when the auth lists none)."
+        }
+      ]
+    },
+    {
+      "name": "SiteSignInMethod",
+      "module": "@mortar-kit/core",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "A way to sign in, as the sign-in page shows it (`auth.methods` of `@mortar-kit/auth`).",
+      "signature": "interface SiteSignInMethod",
+      "members": [
+        {
+          "name": "id",
+          "optional": false,
+          "readonly": false,
+          "type": "string",
+          "doc": ""
+        },
+        {
+          "name": "label",
+          "optional": false,
+          "readonly": false,
+          "type": "string",
+          "doc": ""
+        },
+        {
+          "name": "input",
+          "optional": false,
+          "readonly": false,
+          "type": "\"button\" | \"email\"",
+          "doc": ""
+        },
+        {
+          "name": "action",
+          "optional": false,
+          "readonly": false,
+          "type": "string",
+          "doc": ""
+        },
+        {
+          "name": "callback",
+          "optional": false,
+          "readonly": false,
+          "type": "string",
+          "doc": ""
+        }
+      ]
+    },
+    {
       "name": "SortOrder",
       "module": "@mortar-kit/core",
       "deprecated": false,
@@ -5915,6 +6192,37 @@
       "examples": []
     },
     {
+      "name": "ActionServerOptions",
+      "module": "@mortar-kit/core/server",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "Brick forms on the server: `createContentServer({ actions })`.",
+      "signature": "interface ActionServerOptions",
+      "members": [
+        {
+          "name": "context",
+          "optional": true,
+          "readonly": false,
+          "type": "ActionContext",
+          "doc": "The site's server-side services, passed to every brick action (`ActionContext`)."
+        },
+        {
+          "name": "rateLimit",
+          "optional": true,
+          "readonly": false,
+          "type": "false | { max: number; window: number }",
+          "doc": "Limits form posts per client, across all brick forms: `max` in each\n`window` of seconds, then the form shows an error. Default\n`{ max: 10, window: 600 }`; `false` turns it off. Kept in memory, per\nserver process."
+        },
+        {
+          "name": "clientKey",
+          "optional": true,
+          "readonly": false,
+          "type": "(request: Request) => string | undefined",
+          "doc": "Who a post is from, for the limit; undefined means not limited. Default `clientAddress` (what the proxy in front reports)."
+        }
+      ]
+    },
+    {
       "name": "ContentServerOptions",
       "module": "@mortar-kit/core/server",
       "deprecated": false,
@@ -5933,8 +6241,15 @@
           "name": "auth",
           "optional": false,
           "readonly": false,
-          "type": "false | { require: any; user?: any }",
+          "type": "false | { require: any; user?: any; methods?: readonly SiteSignInMethod[] }",
           "doc": "Who may write: `auth.require(request)` resolves for a signed-in editor\nand throws a Response otherwise (`createAuth` from `@mortar-kit/auth`).\nReads use it too: only a signed-in editor (`auth.user`, else\n`require`) gets private fields and private collections. `false` leaves\nwrites and private data open to anyone: only for local experiments."
+        },
+        {
+          "name": "actions",
+          "optional": true,
+          "readonly": false,
+          "type": "ActionServerOptions",
+          "doc": "Brick forms: what their actions get, and how often a client may post."
         },
         {
           "name": "canWrite",
@@ -5950,8 +6265,8 @@
       "module": "@mortar-kit/core/server",
       "deprecated": false,
       "kind": "function",
-      "summary": "The server side of the app's content, for its \"use server\" module to\nexport. It also raises the server-function request body limit to fit\nthe content's largest upload, so import the module that calls it from\nthe plugin's `serverFunctions.serverSetup`.",
-      "signature": "function createContentServer<User = unknown>(options: ContentServerOptions<User>): ContentServer",
+      "summary": "The server side of the app's content, for its \"use server\" module to\nexport. It also raises the server-function request body limit to fit\nthe content's largest upload, so import the module that calls it from\nthe plugin's `serverFunctions.serverSetup`. With `mortarSite`\n(`@mortar-kit/admin/vite`) exporting `server` is all there is to do; the\nrest of the example is for sites that wire it themselves.",
+      "signature": "function createContentServer<User = unknown>(options: ContentServerOptions<User>): SiteServer<User>",
       "params": [
         {
           "name": "options",
@@ -5960,9 +6275,9 @@
           "doc": ""
         }
       ],
-      "returns": "ContentServer",
+      "returns": "SiteServer<User>",
       "examples": [
-        "```ts\n// src/server/mortar.ts (imported by serverFunctions.serverSetup too)\nexport const server = createContentServer({ content, auth });\n\n// src/server/content.ts\n'use server';\nimport { server } from './mortar.ts';\nexport const list = server.list;\nexport const get = server.get;\nexport const save = server.save;\n// …and the same for remove, move, listAssets, uploadAsset, removeAsset,\n// updateAsset, listAssetFolders, saveAssetFolder and removeAssetFolder\n```"
+        "```ts\n// src/server/mortar.ts\nexport const server = createContentServer({ content, auth, actions: { context: { mailer } } });\n\n// Without mortarSite:\n// src/server/content.ts\n'use server';\nimport { server } from './mortar.ts';\nexport const list = server.list;\nexport const get = server.get;\nexport const save = server.save;\n// …and the same for remove, move, listAssets, uploadAsset, removeAsset,\n// updateAsset, listAssetFolders, saveAssetFolder, removeAssetFolder,\n// runAction, getUser and getSignInMethods\n```"
       ]
     },
     {
@@ -6039,6 +6354,154 @@
           "readonly": false,
           "type": "string",
           "doc": "Directory holding one folder per collection, resolved against the working directory. Created on first save."
+        }
+      ]
+    },
+    {
+      "name": "routerBrickActions",
+      "module": "@mortar-kit/core/site",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "Brick forms through the router: every form posts to one server function\nwith its entry's reference bound in. Without JavaScript that is a plain\npost (the result comes back with the page, in a one-time cookie); on a\npage with scripts it's a fetch that updates only that brick.",
+      "signature": "function routerBrickActions(run: (ref: EntryRef, form: FormData | URLSearchParams) => Promise<unknown>): BrickActions",
+      "params": [
+        {
+          "name": "run",
+          "type": "(ref: EntryRef, form: FormData | URLSearchParams) => Promise<unknown>",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "BrickActions",
+      "examples": [
+        "```ts\n// `runAction` is a \"use server\" export of createContentServer's.\nexport const brickActions = routerBrickActions(runAction);\n```"
+      ]
+    },
+    {
+      "name": "siteClient",
+      "module": "@mortar-kit/core/site",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "The site's client over its server functions, with `@solidjs/router`:\nreads are GETs, routes and bricks read through router queries (once per\nrequest while rendering, reused on hydration), the admin reads fresh, and\na write drops every cached read. `mortarSite` exports the result as\n`virtual:mortar`.",
+      "signature": "function siteClient<User = unknown>(server: SiteServer<User>): SiteClient<User>",
+      "params": [
+        {
+          "name": "server",
+          "type": "SiteServer<User>",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "SiteClient<User>",
+      "examples": [
+        "```ts\nimport * as server from './server/content.ts'; // the \"use server\" module\nexport const { source, content, brickActions, getUser } = siteClient(server);\n```"
+      ]
+    },
+    {
+      "name": "SiteClient",
+      "module": "@mortar-kit/core/site",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "What `siteClient` builds: `contentClient`'s, brick forms, and the sign-in reads.",
+      "signature": "interface SiteClient<User = unknown> extends ContentClient",
+      "members": [
+        {
+          "name": "source",
+          "optional": false,
+          "readonly": false,
+          "type": "ContentSource",
+          "doc": "Cached reads, for routes, layouts and bricks (`<ContentContext value={source}>`)."
+        },
+        {
+          "name": "freshSource",
+          "optional": false,
+          "readonly": false,
+          "type": "ContentSource",
+          "doc": "Uncached reads, for the admin's preview: always what is saved now."
+        },
+        {
+          "name": "content",
+          "optional": false,
+          "readonly": false,
+          "type": "Content",
+          "doc": "Reads and writes for `<Admin content>`."
+        },
+        {
+          "name": "brickActions",
+          "optional": false,
+          "readonly": false,
+          "type": "BrickActions",
+          "doc": "Where brick forms post, and their results (`BrickActionsContext`)."
+        },
+        {
+          "name": "getUser",
+          "optional": false,
+          "readonly": false,
+          "type": "() => Promise<User | null>",
+          "doc": "The signed-in editor, or null. Never cached: the admin shows who is signed in now."
+        },
+        {
+          "name": "getSignInMethods",
+          "optional": false,
+          "readonly": false,
+          "type": "() => Promise<SiteSignInMethod[]>",
+          "doc": "The ways to sign in, for the sign-in page (cached per request)."
+        }
+      ]
+    },
+    {
+      "name": "SiteRoot",
+      "module": "@mortar-kit/core/site",
+      "deprecated": false,
+      "kind": "function",
+      "summary": "The whole rendered tree, the same on the server and in the browser\n(hydration needs that): the document, and the app with its content and\nbrick forms provided. One error boundary goes around the document and one\naround the app, so a page error keeps the head and styles.",
+      "signature": "function SiteRoot(props: SiteRootProps): Element",
+      "params": [
+        {
+          "name": "props",
+          "type": "SiteRootProps",
+          "optional": false,
+          "doc": ""
+        }
+      ],
+      "returns": "Element",
+      "examples": []
+    },
+    {
+      "name": "SiteRootProps",
+      "module": "@mortar-kit/core/site",
+      "deprecated": false,
+      "kind": "interface",
+      "summary": "Props for `<SiteRoot>`.",
+      "signature": "interface SiteRootProps",
+      "members": [
+        {
+          "name": "document",
+          "optional": false,
+          "readonly": false,
+          "type": "Component<{ children?: Element }>",
+          "doc": "The document shell, with `<ClientScripts />` in its head."
+        },
+        {
+          "name": "app",
+          "optional": false,
+          "readonly": false,
+          "type": "Component",
+          "doc": "The app inside it (the router)."
+        },
+        {
+          "name": "source",
+          "optional": false,
+          "readonly": false,
+          "type": "ContentSource",
+          "doc": "Saved content for layouts and bricks."
+        },
+        {
+          "name": "brickActions",
+          "optional": false,
+          "readonly": false,
+          "type": "BrickActions",
+          "doc": "Where brick forms post."
         }
       ]
     }

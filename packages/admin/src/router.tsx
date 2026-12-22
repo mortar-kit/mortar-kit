@@ -1,5 +1,5 @@
-// @mortar-kit/admin/router: <AdminRoute>, the admin as a @solidjs/router
-// route. It keeps where the admin is in the URL (?collection=&id=, or
+// @mortar-kit/admin/router: the admin's pages as @solidjs/router routes:
+// <AdminRoute> and <SignInRoute>. <AdminRoute> keeps where the admin is in the URL (?collection=&id=, or
 // ?view=assets), so documents can be linked and back/forward moves between
 // them, and guards router navigation while a document has unsaved changes
 // (the editor itself guards closing the tab). A separate entry so
@@ -10,6 +10,7 @@ import { createMemo, createSignal } from 'solid-js';
 
 import { Admin, type AdminProps } from './Admin.tsx';
 import type { AdminLocation } from './context.ts';
+import { SignIn, type SignInMethod, type SignInParams } from './SignIn.tsx';
 
 /** `<Admin>`'s props, less what the route provides (the location and the leave guard). */
 export type AdminRouteProps = Omit<AdminProps, 'location' | 'onNavigate' | 'onDirtyChange'> & {
@@ -109,4 +110,43 @@ export function AdminRoute(props: AdminRouteProps) {
       onDirtyChange={setDirty}
     />
   );
+}
+
+/** Props for `<SignInRoute>`. */
+export interface SignInRouteProps {
+  /** Reads the ways to sign in: `getSignInMethods` from `virtual:mortar`, or your own server function. */
+  getMethods: () => Promise<readonly SignInMethod[]>;
+  /** Heading. Default "Sign in". */
+  title?: string;
+}
+
+/**
+ * `<SignIn>` as a route of a @solidjs/router app, at the auth's sign-in
+ * path (`/admin/sign-in`): the methods come from the server, and what
+ * happened (an email sent, an emailed link, an error) from the search
+ * parameters the auth routes redirect with. Plain forms, so it works before
+ * the page hydrates.
+ *
+ * @example
+ * ```tsx
+ * // src/routes/sign-in.tsx
+ * import { getSignInMethods } from 'virtual:mortar';
+ *
+ * export default function SignInPage() {
+ *   return <SignInRoute getMethods={getSignInMethods} />;
+ * }
+ * ```
+ */
+export function SignInRoute(props: SignInRouteProps) {
+  const [search] = useSearchParams();
+  const methods = createMemo(() => props.getMethods());
+  const params = (): SignInParams => ({
+    error: one(search.error),
+    method: one(search.method),
+    sent: one(search.sent),
+    email: one(search.email),
+    token: one(search.token),
+    returnTo: one(search.returnTo),
+  });
+  return <SignIn methods={methods()} params={params()} title={props.title} />;
 }
