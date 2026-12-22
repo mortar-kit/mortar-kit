@@ -1,6 +1,5 @@
-// What brick actions get from the server (ActionContext, declared in
-// src/actions.ts): a mailer and the default inbox, and a per-client limit
-// on form posts. Server only: src/server/content.ts imports it.
+// What brick actions get from the server (ActionContext): a mailer and the
+// default inbox. Server only: src/server/mortar.ts imports it.
 //
 // Environment:
 // - CONTACT_TO: where contact forms send messages when the brick doesn't
@@ -8,8 +7,17 @@
 // - RESEND_API_KEY / MORTAR_EMAIL_FROM: send through Resend (the same
 //   settings as sign-in emails). Without them, development prints each
 //   message to the server console.
-import { clientAddress, consoleMailer, createLimiter, resendMailer, type Mailer } from '@mortar-kit/auth';
+import { consoleMailer, resendMailer, type Mailer } from '@mortar-kit/auth';
 import type { ActionContext } from '@mortar-kit/core';
+
+declare module '@mortar-kit/core' {
+  interface ActionContext {
+    /** Sends email; undefined when none is configured. */
+    mailer?: Mailer;
+    /** The site's inbox (CONTACT_TO). */
+    inbox?: string;
+  }
+}
 
 const dev = import.meta.env.DEV;
 const env = process.env;
@@ -23,16 +31,3 @@ if (!mailer) console.warn('Forms: no mailer. Set RESEND_API_KEY and MORTAR_EMAIL
 
 /** What every brick action gets. */
 export const actionContext: ActionContext = { mailer, inbox };
-
-/** Ten form posts per client every ten minutes, across all brick forms. */
-const limiter = createLimiter(10, 10 * 60 * 1000);
-
-/**
- * True when this request's client has posted too many forms lately. Keyed
- * by `clientAddress` (the proxy's X-Forwarded-For entry, or X-Real-IP);
- * without either, posts aren't limited.
- */
-export function overLimit(request: Request | undefined): boolean {
-  const client = request && clientAddress(request);
-  return client ? limiter(client) > 0 : false;
-}

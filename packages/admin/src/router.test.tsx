@@ -1,12 +1,13 @@
 // <AdminRoute>: the admin's location in the URL's search parameters, and
 // the leave guard: router navigation away from unsaved changes asks first.
+// <SignInRoute>: the sign-in page's state from the search parameters.
 import { createContent, createMemoryStore, type Doc } from '@mortar-kit/core';
 import { createRouter, memoryHistory, useNavigate } from '@solidjs/router';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { flush } from 'solid-js';
+import { flush, Loading } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AdminRoute } from './router.tsx';
+import { AdminRoute, SignInRoute } from './router.tsx';
 import { authors, bricks, doc, pages } from './test/bricks.tsx';
 
 const collections = [pages, authors];
@@ -81,5 +82,24 @@ describe('<AdminRoute>', () => {
     await settle();
     expect(confirmLeave).not.toHaveBeenCalled();
     expect(history.get()).toBe('/elsewhere');
+  });
+});
+
+describe('<SignInRoute>', () => {
+  it('shows the methods from the server and the state from the URL', async () => {
+    const getMethods = async () => [{ id: 'email', label: 'Email', input: 'email' as const, action: '/admin/auth/email', callback: '/admin/auth/email/callback' }];
+    const Router = createRouter({
+      history: memoryHistory('/admin/sign-in?error=expired&method=email&sent=ada%40example.com'),
+      routes: [{ path: '/admin/sign-in', component: () => <SignInRoute getMethods={getMethods} title="Staff only" /> }],
+    });
+    render(() => (
+      <Loading>
+        <Router />
+      </Loading>
+    ));
+    await settle();
+    expect(screen.getByRole('heading', { name: 'Staff only' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toContain('expired');
+    expect(document.body.textContent).toContain('ada@example.com');
   });
 });

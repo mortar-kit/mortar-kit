@@ -74,7 +74,7 @@ export function createRender(options: RenderOptions): Render {
     const hydrate = hydrates(new URL(request.url).pathname);
     const nonce = typeof context.nonce === 'string' ? context.nonce : context.nonce?.script || undefined;
     const key = getRequestEvent()?.request ?? request;
-    setRenderedPage(key, nonce ? { hydrate, nonce } : { hydrate });
+    setRenderedPage(key, nonce ? { hydrate, nonce } : { hydrate }, context.clientEntry);
     const stream = renderToStream(() => (hydrate ? options.app() : <NoHydration>{options.app()}</NoHydration>), {
       manifest: hydrate ? fullManifest : staticManifest,
       nonce: context.nonce ?? undefined,

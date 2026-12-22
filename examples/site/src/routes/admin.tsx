@@ -8,12 +8,12 @@
 // with Sign out.
 import { AdminRoute } from '@mortar-kit/admin/router';
 import { createMemo } from 'solid-js';
+import { content, getUser } from 'virtual:mortar';
 
 import { bricks } from '../bricks/index.ts';
 import { collections } from '../collections.ts';
-import { adminContent, getUser } from '../content.ts';
 
 export default function AdminPage() {
   const user = createMemo(() => getUser());
-  return <AdminRoute bricks={bricks} collections={collections} content={adminContent} previewUrl="/admin/preview" user={user()} />;
+  return <AdminRoute bricks={bricks} collections={collections} content={content} previewUrl="/admin/preview" user={user()} />;
 }

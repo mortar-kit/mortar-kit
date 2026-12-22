@@ -24,6 +24,10 @@
     "./render": {
       "types": "./src/render.tsx",
       "solid": "./src/render.tsx"
+    },
+    "./site": {
+      "types": "./src/site.tsx",
+      "solid": "./src/site.tsx"
     }
   },
   "publishConfig": {
@@ -39,6 +43,10 @@
       "./render": {
         "types": "./dist/source/render.d.ts",
         "solid": "./dist/source/render.jsx"
+      },
+      "./site": {
+        "types": "./dist/source/site.d.ts",
+        "solid": "./dist/source/site.jsx"
       }
     }
   },
@@ -50,10 +58,17 @@
     "valibot": "^1.5.0"
   },
   "peerDependencies": {
+    "@solidjs/router": "^2.0.0",
     "@solidjs/web": "^2.0.0",
     "solid-js": "^2.0.0"
   },
+  "peerDependenciesMeta": {
+    "@solidjs/router": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.3",
     "solid-js": "2.0.3"
   }

@@ -115,7 +115,8 @@ export {
   type UpdateAssetResult,
   type UploadResult,
 } from './store.ts';
+export { clientAddress, createLimiter } from './rate-limit.ts';
 export { resolveUrl, sitemap, type SitemapOptions } from './urls.ts';
 export { seed, type SeedDoc, type SeedResult } from './seed.ts';
 export { contentClient, type ContentClient, type ContentClientOptions } from './content-client.ts';
-export type { ContentServer, ContentWrite, ContentWriteAction } from './content-server.ts';
+export type { ContentServer, ContentWrite, ContentWriteAction, SiteServer, SiteSignInMethod } from './content-server.ts';

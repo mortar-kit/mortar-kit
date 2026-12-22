@@ -12,8 +12,7 @@ import { createMiddleware } from '@mortar-kit/auth';
 
 import { collections } from './collections.ts';
 import { auth } from './server/auth.ts';
-import { blobs } from './server/blobs.ts';
-import { content } from './server/mortar.ts';
+import { blobs, content } from './server/mortar.ts';
 
 export default createMiddleware({
   auth,

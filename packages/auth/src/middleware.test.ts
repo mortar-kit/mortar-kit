@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 import { allowEmails } from './allow.ts';
 import { createAuth } from './auth.ts';
-import { clientAddress, createLimiter, createMiddleware, type MiddlewareEvent, type MiddlewareOptions } from './middleware.ts';
+import { createMiddleware, type MiddlewareEvent, type MiddlewareOptions } from './middleware.ts';
 
 const ORIGIN = 'http://site.test';
 const auth = createAuth({ methods: [], authorize: allowEmails(['ada@example.com']), secret: 'a-test-secret-that-is-long-enough-123' });
@@ -114,26 +114,5 @@ describe('createMiddleware', () => {
     expect(limited.status).toBe(429);
     expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
     expect((await attempt('2.2.2.2')).status).toBe(404);
-  });
-
-  it('takes the client address from the last X-Forwarded-For entry, else X-Real-IP', () => {
-    const at = (headers: Record<string, string>) => clientAddress(new Request(ORIGIN, { headers }));
-    expect(at({ 'x-forwarded-for': '6.6.6.6, 1.1.1.1' })).toBe('1.1.1.1');
-    expect(at({ 'x-forwarded-for': '1.1.1.1', 'x-real-ip': '2.2.2.2' })).toBe('1.1.1.1');
-    expect(at({ 'x-real-ip': '2.2.2.2' })).toBe('2.2.2.2');
-    expect(at({})).toBeUndefined();
-  });
-});
-
-describe('createLimiter', () => {
-  it('counts per key in fixed windows', () => {
-    let t = 0;
-    const hit = createLimiter(2, 1000, () => t);
-    expect([hit('a'), hit('a'), hit('a')]).toEqual([0, 0, 1000]);
-    t = 400;
-    expect(hit('a')).toBe(600);
-    expect(hit('b')).toBe(0);
-    t = 1000;
-    expect(hit('a')).toBe(0);
   });
 });

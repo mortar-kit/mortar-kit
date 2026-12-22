@@ -7,11 +7,14 @@
 import { getRequestEvent, respond } from '@solidjs/web';
 import { configureServerFunctionsServer } from '@solidjs/web/server-functions/server';
 
+import type { EntryRef } from './actions.tsx';
 import type { Asset, AssetDetails, AssetFolder } from './assets.ts';
+import type { ActionContext } from './brick.ts';
 import type { AnyCollection } from './collection.ts';
 import type { Doc, DocRef, DocSummary } from './doc.ts';
 import type { Fields } from './fields.ts';
 import { isPrivateField, listsByPrivateField, publicDoc } from './private.ts';
+import { clientAddress, createLimiter } from './rate-limit.ts';
 import type { Content, FolderResult, ListOptions, RemoveResult, SaveResult, UpdateAssetResult, UploadResult } from './store.ts';
 
 /** The content functions an app's "use server" module exports, by these names, for `contentClient`. */
@@ -40,6 +43,44 @@ export interface ContentServer {
   saveAssetFolder(folder: { id?: string; name: string }): Promise<FolderResult>;
   /** Deletes an asset folder; its files stay (signed-in only). */
   removeAssetFolder(id: string): Promise<void>;
+}
+
+/** A way to sign in, as the sign-in page shows it (`auth.methods` of `@mortar-kit/auth`). */
+export interface SiteSignInMethod {
+  id: string;
+  label: string;
+  input: 'button' | 'email';
+  action: string;
+  callback: string;
+}
+
+/**
+ * Everything a site's server functions do: the content functions, brick
+ * forms and the admin's sign-in reads. What `createContentServer` returns,
+ * and what `mortarSite` (`@mortar-kit/admin/vite`) turns into server functions.
+ */
+export interface SiteServer<User = unknown> extends ContentServer {
+  /** Runs a brick's `action` with its posted form (`Content.runAction`). Open to all, limited per client. */
+  runAction(ref: EntryRef, form: FormData | URLSearchParams): Promise<unknown>;
+  /** The signed-in editor, or null (also with `auth: false`). */
+  getUser(): Promise<User | null>;
+  /** The ways to sign in, for the sign-in page ([] when the auth lists none). */
+  getSignInMethods(): Promise<SiteSignInMethod[]>;
+}
+
+/** Brick forms on the server: `createContentServer({ actions })`. */
+export interface ActionServerOptions {
+  /** The site's server-side services, passed to every brick action (`ActionContext`). */
+  context?: ActionContext;
+  /**
+   * Limits form posts per client, across all brick forms: `max` in each
+   * `window` of seconds, then the form shows an error. Default
+   * `{ max: 10, window: 600 }`; `false` turns it off. Kept in memory, per
+   * server process.
+   */
+  rateLimit?: { max: number; window: number } | false;
+  /** Who a post is from, for the limit; undefined means not limited. Default `clientAddress` (what the proxy in front reports). */
+  clientKey?: (request: Request) => string | undefined;
 }
 
 /** The writing functions of a `ContentServer`, by name. */
@@ -80,7 +121,9 @@ export interface ContentServerOptions<User = unknown> {
    * `require`) gets private fields and private collections. `false` leaves
    * writes and private data open to anyone: only for local experiments.
    */
-  auth: { require(request: Request): Promise<User>; user?(request: Request): Promise<User | null> } | false;
+  auth: { require(request: Request): Promise<User>; user?(request: Request): Promise<User | null>; readonly methods?: readonly SiteSignInMethod[] } | false;
+  /** Brick forms: what their actions get, and how often a client may post. */
+  actions?: ActionServerOptions;
   /**
    * Which writes a signed-in editor may make, after `auth` let them in:
    * false refuses the write with a 403 ("Not allowed"), which the admin
@@ -104,13 +147,16 @@ const FORM_OVERHEAD = 1024 * 1024;
  * The server side of the app's content, for its "use server" module to
  * export. It also raises the server-function request body limit to fit
  * the content's largest upload, so import the module that calls it from
- * the plugin's `serverFunctions.serverSetup`.
+ * the plugin's `serverFunctions.serverSetup`. With `mortarSite`
+ * (`@mortar-kit/admin/vite`) exporting `server` is all there is to do; the
+ * rest of the example is for sites that wire it themselves.
  *
  * @example
  * ```ts
- * // src/server/mortar.ts (imported by serverFunctions.serverSetup too)
- * export const server = createContentServer({ content, auth });
+ * // src/server/mortar.ts
+ * export const server = createContentServer({ content, auth, actions: { context: { mailer } } });
  *
+ * // Without mortarSite:
  * // src/server/content.ts
  * 'use server';
  * import { server } from './mortar.ts';
@@ -118,10 +164,11 @@ const FORM_OVERHEAD = 1024 * 1024;
  * export const get = server.get;
  * export const save = server.save;
  * // …and the same for remove, move, listAssets, uploadAsset, removeAsset,
- * // updateAsset, listAssetFolders, saveAssetFolder and removeAssetFolder
+ * // updateAsset, listAssetFolders, saveAssetFolder, removeAssetFolder,
+ * // runAction, getUser and getSignInMethods
  * ```
  */
-export function createContentServer<User = unknown>(options: ContentServerOptions<User>): ContentServer {
+export function createContentServer<User = unknown>(options: ContentServerOptions<User>): SiteServer<User> {
   const { content } = options;
   const assets = content.assets;
   if (assets?.maxSize) configureServerFunctionsServer({ bodySizeLimit: assets.maxSize + FORM_OVERHEAD });
@@ -194,7 +241,28 @@ export function createContentServer<User = unknown>(options: ContentServerOption
     return fn.bind(assets) as NonNullable<NonNullable<Content['assets']>[K]>;
   };
 
+  const { context, rateLimit = { max: 10, window: 600 }, clientKey = clientAddress } = options.actions ?? {};
+  const postsBy = rateLimit ? createLimiter(rateLimit.max, rateLimit.window * 1000) : undefined;
+
   return {
+    runAction: async (ref, form) => {
+      if (!content.runAction) throw new Error('Mortar: this content runs no brick actions');
+      const request = getRequestEvent()?.request;
+      const client = postsBy && request && clientKey(request);
+      if (postsBy && client && postsBy(client) > 0) throw new Error('Too many form posts. Try again in a few minutes.');
+      try {
+        // Nothing to revalidate: the brick shows the result.
+        return respond(await content.runAction(ref, form, { request, context }), { revalidate: '' });
+      } catch (error) {
+        console.error('Mortar: a brick action failed:', error);
+        throw error;
+      }
+    },
+    getUser: async () => {
+      const event = getRequestEvent();
+      return event && options.auth !== false && options.auth.user ? options.auth.user(event.request) : null;
+    },
+    getSignInMethods: async () => (options.auth === false ? [] : [...(options.auth.methods ?? [])]),
     list: async (collection, listOptions) => {
       const c = collectionNamed(collection);
       const editor = c && hasPrivate(c) ? await isEditor() : true;

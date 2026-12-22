@@ -19,10 +19,12 @@ export interface RenderedPage {
 }
 
 const rendered = new WeakMap<Request, RenderedPage>();
+const clientEntries = new WeakMap<Request, string>();
 
-/** Records how `request`'s page renders (createRender does, before rendering). */
-export function setRenderedPage(request: Request, page: RenderedPage): void {
+/** Records how `request`'s page renders, and the URL of the client entry (createRender does, before rendering). */
+export function setRenderedPage(request: Request, page: RenderedPage, clientEntry?: string): void {
   rendered.set(request, page);
+  if (clientEntry) clientEntries.set(request, clientEntry);
 }
 
 /** How the current request's page renders; null in the browser (only hydrating pages run there) or outside createRender. */
@@ -66,8 +68,9 @@ export function useRenderedPage(): RenderedPage {
 
 /**
  * The hydration bootstrap and the client entry script, only on pages that
- * hydrate. Put it in the document's `<head>`. `src` is the client entry as
- * written in your source; the vite plugin rewrites it to the built file.
+ * hydrate. Put it in the document's `<head>`. `createRender` says where the
+ * client entry is; `src` overrides it (outside createRender it defaults to
+ * `/src/entry-client.tsx`, which the vite plugin rewrites to the built file).
  *
  * @example
  * ```tsx
@@ -80,10 +83,12 @@ export function useRenderedPage(): RenderedPage {
 export function ClientScripts(props: { src?: string }) {
   const page = renderedPage();
   const hydrate = page?.hydrate ?? true;
+  const request = getRequestEvent()?.request;
+  const entry = (request && clientEntries.get(request)) ?? '/src/entry-client.tsx';
   return (
     <Show when={hydrate}>
       <HydrationScript />
-      <script type="module" src={props.src ?? '/src/entry-client.tsx'} nonce={hydrate ? page?.nonce : undefined} async />
+      <script type="module" src={props.src ?? entry} nonce={hydrate ? page?.nonce : undefined} async />
     </Show>
   );
 }

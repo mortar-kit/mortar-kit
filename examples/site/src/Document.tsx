@@ -1,4 +1,4 @@
-// Document shell (see Root.tsx). <ClientScripts> adds the hydration
+// Document shell. <ClientScripts> adds the hydration
 // bootstrap and the client entry on pages that hydrate, and nothing on the
 // rest.
 import { ClientScripts } from '@mortar-kit/core';
