@@ -19,6 +19,12 @@ an existing site from building or starting.
   meta descriptions and emails). A plain string reads as paragraphs, so a
   `fields.textarea` can become a `fields.richText` without migrating
   stored content.
+- `defineCollection({ single: true })` for content that is one document,
+  such as site settings: the admin opens its form straight from the rail
+  (no list, slug, new or delete), its id and slug are the collection's
+  name, and `useSingle(collection)` in layouts (or
+  `content.single(collection)` in a brick's `load`) reads it, with the
+  fields' defaults until it is first saved.
 - `isLink(value)`: the check `fields.url` uses (http(s) URLs and site
   paths), for sites that take links elsewhere.
 

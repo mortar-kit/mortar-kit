@@ -112,7 +112,7 @@ export function Editor(props: EditorProps) {
   // rail); a standalone editor shows it in its own panel.
   const outline = (
     <div class={styles.outline}>
-      <Show when={admin}>
+      <Show when={!props.collection.single && admin}>
         {(a) => (
           <button type="button" class={styles.back} onClick={() => a().showList()}>
             <BackIcon />
@@ -120,22 +120,25 @@ export function Editor(props: EditorProps) {
           </button>
         )}
       </Show>
-      <label class={styles.slug}>
-        <span class={styles.label}>Slug</span>
-        <span class={styles.slugField}>
-          <input
-            ref={(el) => (slugInput = el)}
-            class={styles.slugInput}
-            value={editor.state.doc.slug}
-            aria-invalid={slugProblem() ? 'true' : undefined}
-            onInput={(e) => editor.setSlug(e.currentTarget.value)}
-          />
-        </span>
-        <Show when={slugProblem()}>{(message) => <small class={common.issue}>{message()}</small>}</Show>
-        <Show when={saved().exists && !slugProblem() && editor.state.doc.slug !== saved().slug}>
-          <small class={common.help}>Saving moves this document to a new address; links to the old one will break. References to it are kept.</small>
-        </Show>
-      </label>
+      {/* A single collection's slug is its name, so there is nothing to edit. */}
+      <Show when={!props.collection.single}>
+        <label class={styles.slug}>
+          <span class={styles.label}>Slug</span>
+          <span class={styles.slugField}>
+            <input
+              ref={(el) => (slugInput = el)}
+              class={styles.slugInput}
+              value={editor.state.doc.slug}
+              aria-invalid={slugProblem() ? 'true' : undefined}
+              onInput={(e) => editor.setSlug(e.currentTarget.value)}
+            />
+          </span>
+          <Show when={slugProblem()}>{(message) => <small class={common.issue}>{message()}</small>}</Show>
+          <Show when={saved().exists && !slugProblem() && editor.state.doc.slug !== saved().slug}>
+            <small class={common.help}>Saving moves this document to a new address; links to the old one will break. References to it are kept.</small>
+          </Show>
+        </label>
+      </Show>
       <button
         type="button"
         class={[styles.item, styles.details]}

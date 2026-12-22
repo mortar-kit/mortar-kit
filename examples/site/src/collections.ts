@@ -63,5 +63,18 @@ export const products = defineCollection({
   url: '/products/:slug',
 });
 
+/**
+ * The site's own details, one document (`single`): the admin opens its form
+ * straight from the rail, and layouts read it with `useSingle(settings)`.
+ */
+export const settings = defineCollection({
+  name: 'settings',
+  label: 'Site settings',
+  single: true,
+  fields: {
+    name: fields.text({ label: 'Site name', required: true, default: 'Mortar example', help: 'Added after each page title.' }),
+  },
+});
+
 /** Every collection, in the order the admin lists them. */
-export const collections = [pages, posts, products, categories] as const;
+export const collections = [pages, posts, products, categories, settings] as const;

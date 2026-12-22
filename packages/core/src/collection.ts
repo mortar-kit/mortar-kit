@@ -4,7 +4,7 @@
 // entries: a body made of bricks. An `orderable` collection is kept in a
 // manual order.
 import { keepExtra, schemaOps, type SchemaOps } from './brick.ts';
-import type { Doc } from './doc.ts';
+import { isValidSlug, type Doc } from './doc.ts';
 import { fieldInfo, type Fields, type InferFields } from './fields.ts';
 import { checkUrlPattern, urlFor } from './urls.ts';
 
@@ -101,6 +101,16 @@ export interface CollectionDefinition<F extends Fields> {
    * still sees them. A private collection has no `url`. Default false.
    */
   private?: boolean;
+  /**
+   * The collection is one document, such as a site's settings (name,
+   * phone, address): the admin opens its form straight from the rail, with
+   * no list, new or delete, and `content.single(collection)` (or
+   * `useSingle` in a layout) reads it, falling back to the fields'
+   * defaults until it is first saved. The document's id and slug are the
+   * collection's name, so it is stored at `<name>/<name>.json`. A single
+   * collection has no `url` and isn't `orderable`. Default false.
+   */
+  single?: boolean;
 }
 
 /** A registered collection. Its `SchemaOps` apply to a document's `fields` (keys outside the schema are kept). */
@@ -122,11 +132,17 @@ export interface Collection<F extends Fields = Fields> extends SchemaOps<F> {
   readonly canWrite: ((write: CollectionWrite<F>) => boolean | Promise<boolean>) | undefined;
   /** Whether only editors read its documents (see `CollectionDefinition.private`). */
   readonly private: boolean;
+  /** Whether the collection is one document, whose id and slug are its name (see `CollectionDefinition.single`). */
+  readonly single: boolean;
   /** A document's path on the site, from `url`; undefined without one. */
   urlOf(doc: { slug: string }): string | undefined;
   /** A document's label in lists: its title field, or its slug when that is empty or there is no title field. */
   titleOf(doc: { slug: string; fields: Record<string, unknown> }): string;
-  /** A new, unsaved document with a fresh id and default fields. Call it from event handlers, not during render. */
+  /**
+   * A new, unsaved document with a fresh id and default fields. In a
+   * `single` collection the id and slug are always the collection's name.
+   * Call it from event handlers, not during render.
+   */
   create(slug: string): Doc<InferFields<F>>;
 }
 
@@ -162,6 +178,12 @@ export function defineCollection<const F extends Fields>(def: CollectionDefiniti
   if (def.url !== undefined) checkUrlPattern(where, def.url);
   if (def.home !== undefined && def.url === undefined) throw new Error(`${where}: home needs a url`);
   if (def.private && def.url !== undefined) throw new Error(`${where}: a private collection has no url (its documents aren't public pages)`);
+  if (def.single) {
+    if (def.url !== undefined) throw new Error(`${where}: a single collection has no url (render its one document from a layout)`);
+    if (def.orderable) throw new Error(`${where}: a single collection can't be orderable`);
+    if (!isValidSlug(def.name)) throw new Error(`${where}: a single collection's name is its document's slug, so it must be a valid slug`);
+  }
+  const single = def.single ?? false;
   const body = def.body ?? false;
   const ops = keepExtra(schemaOps(def.fields), def.fields);
   return {
@@ -177,6 +199,7 @@ export function defineCollection<const F extends Fields>(def: CollectionDefiniti
     home: def.home,
     canWrite: def.canWrite,
     private: def.private ?? false,
+    single,
     ...ops,
     urlOf(doc) {
       return urlFor({ url: def.url, home: def.home }, doc);
@@ -186,7 +209,7 @@ export function defineCollection<const F extends Fields>(def: CollectionDefiniti
       return typeof value === 'string' && value.trim() !== '' ? value : doc.slug;
     },
     create(slug) {
-      const doc: Doc<InferFields<F>> = { id: crypto.randomUUID(), slug, fields: ops.defaults() };
+      const doc: Doc<InferFields<F>> = single ? { id: def.name, slug: def.name, fields: ops.defaults() } : { id: crypto.randomUUID(), slug, fields: ops.defaults() };
       if (body) doc.entries = [];
       return doc;
     },

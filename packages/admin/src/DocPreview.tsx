@@ -61,7 +61,10 @@ export function DocPreview(props: DocPreviewProps) {
         <header class={styles.head}>
           <p class={styles.kicker}>{props.collection.label}</p>
           <h1 class={styles.title}>{props.collection.titleOf(props.doc)}</h1>
-          <p class={styles.slug}>/{props.doc.slug}</p>
+          {/* A single collection's slug is just its name. */}
+          <Show when={!props.collection.single}>
+            <p class={styles.slug}>/{props.doc.slug}</p>
+          </Show>
         </header>
         <Show when={rows().length > 0}>
           <Rows entries={rows()} data={props.doc.fields} collections={props.collections} />
